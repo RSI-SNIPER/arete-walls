@@ -73,7 +73,6 @@ export default function Home() {
         <nav className="flex gap-6 text-sm">
           <Link href="/" className="text-white font-medium">Walls</Link>
           <Link href="/chain" className="text-zinc-400 hover:text-white">Chain</Link>
-          <Link href="/history" className="text-zinc-400 hover:text-white">History</Link>
         </nav>
         <button onClick={() => { localStorage.removeItem("arete_unlocked"); setUnlocked(false); }} className="text-xs text-zinc-500 hover:text-white">Lock</button>
       </header>
