@@ -3,16 +3,13 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 
-const PASSWORD = "arete2026";
-
 export default function Home() {
   const [unlocked, setUnlocked] = useState(false);
-  const [input, setInput] = useState("");
-  const [error, setError] = useState("");
-  const [symbol, setSymbol] = useState("");
+  const [password, setPassword] = useState("");
+  const [symbol, setSymbol] = useState("SPY");
+  const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<any>(null);
-  const [lookupError, setLookupError] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (typeof window !== "undefined" && localStorage.getItem("arete_unlocked") === "true") {
@@ -20,44 +17,59 @@ export default function Home() {
     }
   }, []);
 
-  function handleUnlock() {
-    if (input === PASSWORD) {
-      setUnlocked(true);
+  const handleUnlock = () => {
+    if (password === "aretewalls") {
       localStorage.setItem("arete_unlocked", "true");
-      setError("");
+      setUnlocked(true);
     } else {
       setError("Wrong password");
     }
-  }
+  };
 
-  async function lookup() {
+  const handleLock = () => {
+    localStorage.removeItem("arete_unlocked");
+    setUnlocked(false);
+  };
+
+  const lookup = async () => {
     if (!symbol.trim()) return;
     setLoading(true);
-    setLookupError("");
-    setResult(null);
-
+    setError("");
     try {
       const res = await fetch(`/api/walls?symbol=${symbol.trim().toUpperCase()}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed");
-      setResult(data);
-    } catch (e: any) {
-      setLookupError(e.message || "Something went wrong");
-    } finally {
-      setLoading(false);
+      const json = await res.json();
+      if (json.error) {
+        setError(json.error);
+        setData(null);
+      } else {
+        setData(json);
+      }
+    } catch (e) {
+      setError("Failed to fetch");
     }
-  }
+    setLoading(false);
+  };
 
   if (!unlocked) {
     return (
-      <div className="min-h-screen bg-[#0b0f19] text-white flex items-center justify-center">
-        <div className="w-full max-w-sm text-center">
-          <div className="w-12 h-12 bg-emerald-500 rounded-xl flex items-center justify-center text-black font-bold text-2xl mx-auto mb-6">A</div>
-          <h1 className="text-2xl font-bold mb-2">Arete Walls</h1>
-          <p className="text-zinc-400 text-sm mb-6">Enter the access code</p>
-          <input type="password" className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-center focus:outline-none focus:border-emerald-500" placeholder="Password" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleUnlock()} />
-          {error && <p className="text-red-400 text-sm mt-3">{error}</p>}
-          <button onClick={handleUnlock} className="mt-4 w-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3 rounded-xl">Unlock</button>
+      <div className="min-h-screen bg-[#0b0f19] flex items-center justify-center text-white">
+        <div className="w-full max-w-sm space-y-4 p-6">
+          <h1 className="text-2xl font-bold text-center">Arete Walls</h1>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
+            placeholder="Password"
+            className="w-full px-4 py-3 rounded-lg bg-[#1a1f2e] border border-gray-700 focus:outline-none focus:border-emerald-400"
+          />
+          <button
+            onClick={handleUnlock}
+            className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 rounded-lg font-semibold"
+          >
+            Unlock
+          </button>
+          {error && <p className="text-red-400 text-sm text-center">{error}</p>}
         </div>
       </div>
     );
@@ -65,105 +77,132 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-white">
-      <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center text-black font-bold">A</div>
-          <div className="text-xl font-semibold">Arete Walls</div>
+          <div className="w-8 h-8 rounded bg-emerald-500 flex items-center justify-center font-bold text-black">A</div>
+          <span className="font-semibold text-lg">Arete Walls</span>
         </div>
-        <nav className="flex gap-6 text-sm">
-          <Link href="/" className="text-white font-medium">Walls</Link>
-          <Link href="/chain" className="text-zinc-400 hover:text-white">Chain</Link>
-        </nav>
-        <button onClick={() => { localStorage.removeItem("arete_unlocked"); setUnlocked(false); }} className="text-xs text-zinc-500 hover:text-white">Lock</button>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-6 py-10">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold">Find Option Walls. Trade with Edge.</h1>
-          <p className="text-zinc-400 mt-2">Identify high open interest walls shaping price action.</p>
+        <div className="flex items-center gap-6 text-sm">
+          <Link href="/" className="text-emerald-400">Walls</Link>
+          <Link href="/chain" className="text-gray-400 hover:text-white">Chain</Link>
         </div>
-
-        <div className="flex gap-3 max-w-2xl mx-auto mb-10">
-          <input className="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-5 py-4 text-lg focus:outline-none focus:border-emerald-500" placeholder="Enter symbol (e.g. SPY, AAPL, NVDA)" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === "Enter" && lookup()} />
-          <button onClick={lookup} disabled={loading} className="bg-emerald-500 hover:bg-emerald-400 text-black font-semibold px-8 rounded-xl disabled:opacity-50">{loading ? "..." : "Look Up →"}</button>
-        </div>
-
-        {lookupError && <div className="text-center text-red-400 mb-6">{lookupError}</div>}
-
-        {result && (
-          <div className="space-y-6">
-            <div className="flex items-end justify-between px-2">
-              <div>
-                <div className="text-xs text-zinc-500">UNDERLYING</div>
-                <div className="text-5xl font-bold">{result.symbol}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-xs text-zinc-500">SPOT</div>
-                <div className="text-4xl font-bold">{result.spot}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-xs text-zinc-500">REGIME</div>
-                <div className="text-emerald-400 font-semibold text-sm">INSIDE RANGE</div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <WallCard title="CALL WALL" value={result.callWall || "—"} oi={result.callWallOI} pct={result.callWall ? `${(((result.callWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Resistance" border="border-cyan-500/40" />
-              <WallCard title="ST CALL WALL" value={result.stCallWall || "—"} oi={result.stCallWallOI} pct={result.stCallWall ? `${(((result.stCallWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Near resistance" border="border-orange-500/40" badge="FRONT" />
-              <WallCard title="ST PUT WALL" value={result.stPutWall || "—"} oi={result.stPutWallOI} pct={result.stPutWall ? `${(((result.stPutWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Near support" border="border-orange-500/40" badge="FRONT" />
-              <WallCard title="PUT WALL" value={result.putWall || "—"} oi={result.putWallOI} pct={result.putWall ? `${(((result.putWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Support" border="border-red-500/40" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="bg-zinc-900 border border-purple-500/40 rounded-2xl p-5">
-                <div className="text-xs text-zinc-400 uppercase">Gamma Level</div>
-                <div className="text-3xl font-bold text-purple-400">{result.gammaLevel || "—"}</div>
-                <div className="text-xs text-zinc-500 mt-1">Highest combined OI near spot</div>
-              </div>
-              <div className="bg-zinc-900 border border-yellow-500/40 rounded-2xl p-5">
-                <div className="text-xs text-zinc-400 uppercase">HVL</div>
-                <div className="text-3xl font-bold text-yellow-400">{result.hvl || "—"}</div>
-                <div className="text-xs text-zinc-500 mt-1">Highest volume strike {result.hvlVolume ? `(${result.hvlVolume.toLocaleString()})` : ""}</div>
-              </div>
-            </div>
-
-            <div className="bg-zinc-900/40 border border-zinc-800 rounded-2xl p-6">
-              <div className="grid md:grid-cols-3 gap-6">
-                <div className="flex flex-col justify-center">
-                  <div className="text-xs text-zinc-500 uppercase">Current Price</div>
-                  <div className="text-5xl font-bold mt-1">${result.spot}</div>
-                  <div className="text-xs text-zinc-500 mt-2">Live from Polygon</div>
-                </div>
-                <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4">
-                  <div className="text-emerald-400 text-xs uppercase">Call Wall</div>
-                  <div className="text-3xl font-bold text-emerald-400">${result.callWall || "—"}</div>
-                  <div className="text-xs text-zinc-400 mt-1">{result.callWallOI ? result.callWallOI.toLocaleString() + " OI" : "Highest OI above spot"}</div>
-                </div>
-                <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4">
-                  <div className="text-red-400 text-xs uppercase">Put Wall</div>
-                  <div className="text-3xl font-bold text-red-400">${result.putWall || "—"}</div>
-                  <div className="text-xs text-zinc-400 mt-1">{result.putWallOI ? result.putWallOI.toLocaleString() + " OI" : "Highest OI below spot"}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </main>
-    </div>
-  );
-}
-
-function WallCard({ title, value, oi, pct, label, border, badge }: any) {
-  return (
-    <div className={`bg-zinc-900 border ${border} rounded-2xl p-5`}>
-      <div className="flex items-center justify-between mb-2">
-        <div className="text-xs text-zinc-400 uppercase tracking-wider">{title}</div>
-        {badge && <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">{badge}</span>}
+        <button onClick={handleLock} className="text-sm text-gray-400 hover:text-white">Lock</button>
       </div>
-      <div className="text-3xl font-bold">{value}</div>
-      {oi && <div className="text-xs text-zinc-500 mt-1">{Number(oi).toLocaleString()} OI</div>}
-      {pct && <div className="text-xs text-zinc-500 mt-1">{pct} from spot</div>}
-      <div className="text-xs text-zinc-400 mt-1">{label}</div>
+
+      <div className="max-w-6xl mx-auto px-6 py-8">
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-bold">Find Option Walls. Trade with Edge.</h1>
+          <p className="text-gray-400 mt-2">Identify high open interest walls shaping price action.</p>
+        </div>
+
+        {/* Search */}
+        <div className="flex gap-3 max-w-xl mx-auto mb-10">
+          <input
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+            onKeyDown={(e) => e.key === "Enter" && lookup()}
+            className="flex-1 px-4 py-3 rounded-lg bg-[#1a1f2e] border border-gray-700 focus:outline-none focus:border-emerald-400"
+            placeholder="SPY"
+          />
+          <button
+            onClick={lookup}
+            disabled={loading}
+            className="px-6 py-3 bg-emerald-500 hover:bg-emerald-600 rounded-lg font-semibold disabled:opacity-50"
+          >
+            {loading ? "Loading..." : "Look Up →"}
+          </button>
+        </div>
+
+        {error && <p className="text-center text-red-400 mb-6">{error}</p>}
+
+        {data && (
+          <>
+            {/* Header stats */}
+            <div className="grid grid-cols-3 gap-4 mb-6 text-center">
+              <div>
+                <div className="text-xs text-gray-400">UNDERLYING</div>
+                <div className="text-2xl font-bold">{data.symbol}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-400">SPOT</div>
+                <div className="text-2xl font-bold">{data.spot}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-400">REGIME</div>
+                <div className="text-sm font-semibold text-emerald-400">INSIDE RANGE</div>
+              </div>
+            </div>
+
+            {/* Four wall cards */}
+            <div className="grid grid-cols-4 gap-4 mb-6">
+              <div className="rounded-xl border border-cyan-500/40 bg-[#1a1f2e] p-4">
+                <div className="text-xs text-cyan-400">CALL WALL</div>
+                <div className="text-3xl font-bold mt-1">{data.callWall ?? "—"}</div>
+                <div className="text-xs text-gray-400 mt-1">{data.callWallOI?.toLocaleString()} OI</div>
+                <div className="text-xs text-cyan-300">Resistance</div>
+              </div>
+
+              <div className="rounded-xl border border-orange-500/40 bg-[#1a1f2e] p-4">
+                <div className="text-xs text-orange-400">ST CALL WALL</div>
+                <div className="text-3xl font-bold mt-1">—</div>
+                <div className="text-xs text-gray-400 mt-1">Near resistance</div>
+              </div>
+
+              <div className="rounded-xl border border-orange-500/40 bg-[#1a1f2e] p-4">
+                <div className="text-xs text-orange-400">ST PUT WALL</div>
+                <div className="text-3xl font-bold mt-1">—</div>
+                <div className="text-xs text-gray-400 mt-1">Near support</div>
+              </div>
+
+              <div className="rounded-xl border border-red-500/40 bg-[#1a1f2e] p-4">
+                <div className="text-xs text-red-400">PUT WALL</div>
+                <div className="text-3xl font-bold mt-1">{data.putWall ?? "—"}</div>
+                <div className="text-xs text-gray-400 mt-1">{data.putWallOI?.toLocaleString()} OI</div>
+                <div className="text-xs text-red-300">Support</div>
+              </div>
+            </div>
+
+            {/* Gamma + HVL */}
+            <div className="grid grid-cols-2 gap-4 mb-6">
+              <div className="rounded-xl border border-purple-500/40 bg-[#1a1f2e] p-4">
+                <div className="text-xs text-purple-400">GAMMA LEVEL</div>
+                <div className="text-2xl font-bold mt-1">—</div>
+                <div className="text-xs text-gray-400 mt-1">Highest combined OI near spot</div>
+              </div>
+
+              <div className="rounded-xl border border-yellow-500/40 bg-[#1a1f2e] p-4">
+                <div className="text-xs text-yellow-400">HVL</div>
+                <div className="text-2xl font-bold text-yellow-300 mt-1">
+                  {data.hvl ?? "—"}
+                </div>
+                <div className="text-xs text-gray-400 mt-1">
+                  {data.hvlVolume ? `${data.hvlVolume.toLocaleString()} vol` : "Highest volume strike"}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom price bar */}
+            <div className="rounded-xl border border-gray-700 bg-[#1a1f2e] p-5 flex items-center justify-between">
+              <div>
+                <div className="text-xs text-gray-400">CURRENT PRICE</div>
+                <div className="text-3xl font-bold">${data.spot}</div>
+                <div className="text-xs text-gray-500">Live from Polygon</div>
+              </div>
+              <div className="text-center px-6 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                <div className="text-xs text-emerald-400">CALL WALL</div>
+                <div className="text-xl font-bold text-emerald-300">${data.callWall ?? "—"}</div>
+                <div className="text-xs text-gray-400">{data.callWallOI?.toLocaleString()} OI</div>
+              </div>
+              <div className="text-center px-6 py-2 rounded-lg bg-red-500/10 border border-red-500/30">
+                <div className="text-xs text-red-400">PUT WALL</div>
+                <div className="text-xl font-bold text-red-300">${data.putWall ?? "—"}</div>
+                <div className="text-xs text-gray-400">{data.putWallOI?.toLocaleString()} OI</div>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
