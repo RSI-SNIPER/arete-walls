@@ -134,6 +134,7 @@ export default function Home() {
               </div>
             </div>
 
+            {/* Four wall cards */}
             <div className="grid grid-cols-4 gap-4 mb-6">
               <div className="rounded-xl border border-cyan-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-cyan-400">CALL WALL</div>
@@ -144,14 +145,16 @@ export default function Home() {
 
               <div className="rounded-xl border border-orange-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-orange-400">ST CALL WALL</div>
-                <div className="text-3xl font-bold mt-1">—</div>
-                <div className="text-xs text-gray-400 mt-1">Near resistance</div>
+                <div className="text-3xl font-bold mt-1">{data.stCallWall ?? "—"}</div>
+                <div className="text-xs text-gray-400 mt-1">{data.stCallWallOI?.toLocaleString() || "—"} OI</div>
+                <div className="text-xs text-orange-300">Near resistance</div>
               </div>
 
               <div className="rounded-xl border border-orange-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-orange-400">ST PUT WALL</div>
-                <div className="text-3xl font-bold mt-1">—</div>
-                <div className="text-xs text-gray-400 mt-1">Near support</div>
+                <div className="text-3xl font-bold mt-1">{data.stPutWall ?? "—"}</div>
+                <div className="text-xs text-gray-400 mt-1">{data.stPutWallOI?.toLocaleString() || "—"} OI</div>
+                <div className="text-xs text-orange-300">Near support</div>
               </div>
 
               <div className="rounded-xl border border-red-500/40 bg-[#1a1f2e] p-4">
@@ -162,18 +165,17 @@ export default function Home() {
               </div>
             </div>
 
+            {/* Gamma + HVL */}
             <div className="grid grid-cols-2 gap-4 mb-6">
               <div className="rounded-xl border border-purple-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-purple-400">GAMMA LEVEL</div>
-                <div className="text-2xl font-bold mt-1">—</div>
-                <div className="text-xs text-gray-400 mt-1">Highest combined OI near spot</div>
+                <div className="text-2xl font-bold mt-1">{data.gammaLevel ?? "—"}</div>
+                <div className="text-xs text-gray-400 mt-1">{data.gammaOI?.toLocaleString() || "—"} OI</div>
               </div>
 
               <div className="rounded-xl border border-yellow-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-yellow-400">HVL</div>
-                <div className="text-2xl font-bold text-yellow-300 mt-1">
-                  {data.hvl ?? "—"}
-                </div>
+                <div className="text-2xl font-bold text-yellow-300 mt-1">{data.hvl ?? "—"}</div>
                 <div className="text-xs text-gray-400 mt-1">
                   {data.hvlVolume ? `${data.hvlVolume.toLocaleString()} vol` : "Highest volume strike"}
                 </div>
