@@ -1,118 +1,164 @@
-import { NextResponse } from "next/server";
+"use client";
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const symbol = searchParams.get("symbol")?.toUpperCase() || "SPY";
-  const apiKey = process.env.POLYGON_API_KEY;
+import { useState, useEffect } from "react";
 
-  if (!apiKey) {
-    return NextResponse.json({ error: "API key missing" }, { status: 500 });
+const PASSWORD = "arete2026";
+
+export default function Home() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [symbol, setSymbol] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [lookupError, setLookupError] = useState("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && localStorage.getItem("arete_unlocked") === "true") {
+      setUnlocked(true);
+    }
+  }, []);
+
+  function handleUnlock() {
+    if (input === PASSWORD) {
+      setUnlocked(true);
+      localStorage.setItem("arete_unlocked", "true");
+      setError("");
+    } else {
+      setError("Wrong password");
+    }
   }
 
-  try {
-    const quoteRes = await fetch(
-      `https://api.polygon.io/v2/aggs/ticker/${symbol}/prev?apiKey=${apiKey}`
-    );
-    const quoteData = await quoteRes.json();
-    const spot = quoteData.results?.[0]?.c || 0;
+  async function lookup() {
+    if (!symbol.trim()) return;
+    setLoading(true);
+    setLookupError("");
+    setResult(null);
 
-    const optionsRes = await fetch(
-      `https://api.polygon.io/v3/snapshot/options/${symbol}?apiKey=${apiKey}&limit=250`
-    );
-    const optionsData = await optionsRes.json();
-    const contracts = optionsData.results || [];
-
-    if (contracts.length === 0) {
-      return NextResponse.json({ error: "No options data" }, { status: 404 });
+    try {
+      const res = await fetch(`/api/walls?symbol=${symbol.trim().toUpperCase()}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setResult(data);
+    } catch (e: any) {
+      setLookupError(e.message || "Something went wrong");
+    } finally {
+      setLoading(false);
     }
-
-    const callOI: Record<number, number> = {};
-    const putOI: Record<number, number> = {};
-    const volume: Record<number, number> = {};
-
-    for (const c of contracts) {
-      const details = c.details || {};
-      const strike = details.strike_price;
-      const oi = c.open_interest || 0;
-      const vol = c.day?.volume || 0;
-      const type = (details.contract_type || "").toLowerCase();
-
-      if (!strike) continue;
-
-      volume[strike] = (volume[strike] || 0) + vol;
-
-      if (oi > 0) {
-        if (type === "call") callOI[strike] = (callOI[strike] || 0) + oi;
-        if (type === "put") putOI[strike] = (putOI[strike] || 0) + oi;
-      }
-    }
-
-    // Walls
-    let callWall = 0, maxCall = 0;
-    for (const [s, oi] of Object.entries(callOI)) {
-      const strike = parseFloat(s);
-      if (strike > spot && oi > maxCall) { maxCall = oi; callWall = strike; }
-    }
-
-    let putWall = 0, maxPut = 0;
-    for (const [s, oi] of Object.entries(putOI)) {
-      const strike = parseFloat(s);
-      if (strike < spot && oi > maxPut) { maxPut = oi; putWall = strike; }
-    }
-
-    // ST walls (within ~4%)
-    const range = spot * 0.04;
-    let stCallWall = 0, maxStCall = 0;
-    for (const [s, oi] of Object.entries(callOI)) {
-      const strike = parseFloat(s);
-      if (strike > spot && strike <= spot + range && oi > maxStCall) {
-        maxStCall = oi; stCallWall = strike;
-      }
-    }
-
-    let stPutWall = 0, maxStPut = 0;
-    for (const [s, oi] of Object.entries(putOI)) {
-      const strike = parseFloat(s);
-      if (strike < spot && strike >= spot - range && oi > maxStPut) {
-        maxStPut = oi; stPutWall = strike;
-      }
-    }
-
-    // HVL - highest volume strike
-    let hvl = 0, maxVol = 0;
-    for (const [s, vol] of Object.entries(volume)) {
-      const strike = parseFloat(s);
-      if (vol > maxVol) { maxVol = vol; hvl = strike; }
-    }
-
-    // Simple Gamma Flip proxy (highest combined OI near spot)
-    let gammaLevel = 0, maxCombined = 0;
-    const allStrikes = new Set([...Object.keys(callOI), ...Object.keys(putOI)]);
-    for (const s of allStrikes) {
-      const strike = parseFloat(s);
-      const combined = (callOI[strike] || 0) + (putOI[strike] || 0);
-      if (Math.abs(strike - spot) < spot * 0.08 && combined > maxCombined) {
-        maxCombined = combined;
-        gammaLevel = strike;
-      }
-    }
-
-    return NextResponse.json({
-      symbol,
-      spot: Number(spot).toFixed(2),
-      callWall: callWall || null,
-      callWallOI: maxCall || null,
-      putWall: putWall || null,
-      putWallOI: maxPut || null,
-      stCallWall: stCallWall || null,
-      stCallWallOI: maxStCall || null,
-      stPutWall: stPutWall || null,
-      stPutWallOI: maxStPut || null,
-      hvl: hvl || null,
-      hvlVolume: maxVol || null,
-      gammaLevel: gammaLevel || null,
-    });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Failed" }, { status: 500 });
   }
+
+  if (!unlocked) {
+    return (
+      <div className="min-h-screen bg-[#0b0f19] text-white flex items-center justify-center">
+        <div className="w-full max-w-sm text-center">
+          <div className="w-12 h-12 bg-emerald-500 rounded-xl flex items-center justify-center text-black font-bold text-2xl mx-auto mb-6">A</div>
+          <h1 className="text-2xl font-bold mb-2">Arete Walls</h1>
+          <p className="text-zinc-400 text-sm mb-6">Enter the access code</p>
+          <input type="password" className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-center focus:outline-none focus:border-emerald-500" placeholder="Password" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleUnlock()} />
+          {error && <p className="text-red-400 text-sm mt-3">{error}</p>}
+          <button onClick={handleUnlock} className="mt-4 w-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3 rounded-xl">Unlock</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0b0f19] text-white">
+      <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center text-black font-bold">A</div>
+          <div className="text-xl font-semibold">Arete Walls</div>
+        </div>
+        <button onClick={() => { localStorage.removeItem("arete_unlocked"); setUnlocked(false); }} className="text-xs text-zinc-500 hover:text-white">Lock</button>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-6 py-10">
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold">Find Option Walls. Trade with Edge.</h1>
+          <p className="text-zinc-400 mt-2">Identify high open interest walls shaping price action.</p>
+        </div>
+
+        <div className="flex gap-3 max-w-2xl mx-auto mb-10">
+          <input className="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-5 py-4 text-lg focus:outline-none focus:border-emerald-500" placeholder="Enter symbol (e.g. SPY, AAPL, NVDA)" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === "Enter" && lookup()} />
+          <button onClick={lookup} disabled={loading} className="bg-emerald-500 hover:bg-emerald-400 text-black font-semibold px-8 rounded-xl disabled:opacity-50">{loading ? "..." : "Look Up →"}</button>
+        </div>
+
+        {lookupError && <div className="text-center text-red-400 mb-6">{lookupError}</div>}
+
+        {result && (
+          <div className="space-y-6">
+            <div className="flex items-end justify-between px-2">
+              <div>
+                <div className="text-xs text-zinc-500">UNDERLYING</div>
+                <div className="text-5xl font-bold">{result.symbol}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs text-zinc-500">SPOT</div>
+                <div className="text-4xl font-bold">{result.spot}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs text-zinc-500">REGIME</div>
+                <div className="text-emerald-400 font-semibold text-sm">INSIDE RANGE</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <WallCard title="CALL WALL" value={result.callWall || "—"} oi={result.callWallOI} pct={result.callWall ? `${(((result.callWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Resistance" border="border-cyan-500/40" />
+              <WallCard title="ST CALL WALL" value={result.stCallWall || "—"} oi={result.stCallWallOI} pct={result.stCallWall ? `${(((result.stCallWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Near resistance" border="border-orange-500/40" badge="FRONT" />
+              <WallCard title="ST PUT WALL" value={result.stPutWall || "—"} oi={result.stPutWallOI} pct={result.stPutWall ? `${(((result.stPutWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Near support" border="border-orange-500/40" badge="FRONT" />
+              <WallCard title="PUT WALL" value={result.putWall || "—"} oi={result.putWallOI} pct={result.putWall ? `${(((result.putWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Support" border="border-red-500/40" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="bg-zinc-900 border border-purple-500/40 rounded-2xl p-5">
+                <div className="text-xs text-zinc-400 uppercase">Gamma Level</div>
+                <div className="text-3xl font-bold text-purple-400">{result.gammaLevel || "—"}</div>
+                <div className="text-xs text-zinc-500 mt-1">Highest combined OI near spot</div>
+              </div>
+              <div className="bg-zinc-900 border border-yellow-500/40 rounded-2xl p-5">
+                <div className="text-xs text-zinc-400 uppercase">HVL</div>
+                <div className="text-3xl font-bold text-yellow-400">{result.hvl || "—"}</div>
+                <div className="text-xs text-zinc-500 mt-1">Highest volume strike {result.hvlVolume ? `(${result.hvlVolume.toLocaleString()})` : ""}</div>
+              </div>
+            </div>
+
+            <div className="bg-zinc-900/40 border border-zinc-800 rounded-2xl p-6">
+              <div className="grid md:grid-cols-3 gap-6">
+                <div className="flex flex-col justify-center">
+                  <div className="text-xs text-zinc-500 uppercase">Current Price</div>
+                  <div className="text-5xl font-bold mt-1">${result.spot}</div>
+                  <div className="text-xs text-zinc-500 mt-2">Live from Polygon</div>
+                </div>
+                <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4">
+                  <div className="text-emerald-400 text-xs uppercase">Call Wall</div>
+                  <div className="text-3xl font-bold text-emerald-400">${result.callWall || "—"}</div>
+                  <div className="text-xs text-zinc-400 mt-1">{result.callWallOI ? result.callWallOI.toLocaleString() + " OI" : "Highest OI above spot"}</div>
+                </div>
+                <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4">
+                  <div className="text-red-400 text-xs uppercase">Put Wall</div>
+                  <div className="text-3xl font-bold text-red-400">${result.putWall || "—"}</div>
+                  <div className="text-xs text-zinc-400 mt-1">{result.putWallOI ? result.putWallOI.toLocaleString() + " OI" : "Highest OI below spot"}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function WallCard({ title, value, oi, pct, label, border, badge }: any) {
+  return (
+    <div className={`bg-zinc-900 border ${border} rounded-2xl p-5`}>
+      <div className="flex items-center justify-between mb-2">
+        <div className="text-xs text-zinc-400 uppercase tracking-wider">{title}</div>
+        {badge && <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">{badge}</span>}
+      </div>
+      <div className="text-3xl font-bold">{value}</div>
+      {oi && <div className="text-xs text-zinc-500 mt-1">{Number(oi).toLocaleString()} OI</div>}
+      {pct && <div className="text-xs text-zinc-500 mt-1">{pct} from spot</div>}
+      <div className="text-xs text-zinc-400 mt-1">{label}</div>
+    </div>
+  );
 }
