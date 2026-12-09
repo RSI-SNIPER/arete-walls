@@ -14,7 +14,11 @@ export async function GET(request: Request) {
       `https://api.polygon.io/v2/aggs/ticker/${symbol}/prev?apiKey=${apiKey}`
     );
     const quoteData = await quoteRes.json();
-    const spot = quoteData.results?.[0]?.c || 0;
+    const spot = quoteData.results?.[0]?.c;
+
+    if (!spot) {
+      return NextResponse.json({ error: "No price data" }, { status: 404 });
+    }
 
     const optionsRes = await fetch(
       `https://api.polygon.io/v3/snapshot/options/${symbol}?apiKey=${apiKey}&limit=250`
@@ -28,68 +32,49 @@ export async function GET(request: Request) {
 
     const callOI: Record<number, number> = {};
     const putOI: Record<number, number> = {};
-    const volume: Record<number, number> = {};
+    const volumeByStrike: Record<number, number> = {};
 
     for (const c of contracts) {
-      const details = c.details || {};
-      const strike = details.strike_price;
+      const strike = c.details?.strike_price;
       const oi = c.open_interest || 0;
-      const vol = c.day?.volume || 0;
-      const type = (details.contract_type || "").toLowerCase();
+      const volume = c.day?.volume || 0;
+      const type = (c.details?.contract_type || "").toLowerCase();
 
       if (!strike) continue;
 
-      volume[strike] = (volume[strike] || 0) + vol;
+      if (type === "call") callOI[strike] = (callOI[strike] || 0) + oi;
+      if (type === "put") putOI[strike] = (putOI[strike] || 0) + oi;
 
-      if (oi > 0) {
-        if (type === "call") callOI[strike] = (callOI[strike] || 0) + oi;
-        if (type === "put") putOI[strike] = (putOI[strike] || 0) + oi;
-      }
+      volumeByStrike[strike] = (volumeByStrike[strike] || 0) + volume;
     }
 
+    // Call wall = highest call OI above spot
     let callWall = 0, maxCall = 0;
     for (const [s, oi] of Object.entries(callOI)) {
       const strike = parseFloat(s);
-      if (strike > spot && oi > maxCall) { maxCall = oi; callWall = strike; }
+      if (strike > spot && oi > maxCall) {
+        maxCall = oi;
+        callWall = strike;
+      }
     }
 
+    // Put wall = highest put OI below spot
     let putWall = 0, maxPut = 0;
     for (const [s, oi] of Object.entries(putOI)) {
       const strike = parseFloat(s);
-      if (strike < spot && oi > maxPut) { maxPut = oi; putWall = strike; }
-    }
-
-    const range = spot * 0.04;
-    let stCallWall = 0, maxStCall = 0;
-    for (const [s, oi] of Object.entries(callOI)) {
-      const strike = parseFloat(s);
-      if (strike > spot && strike <= spot + range && oi > maxStCall) {
-        maxStCall = oi; stCallWall = strike;
+      if (strike < spot && oi > maxPut) {
+        maxPut = oi;
+        putWall = strike;
       }
     }
 
-    let stPutWall = 0, maxStPut = 0;
-    for (const [s, oi] of Object.entries(putOI)) {
+    // HVL = strike with highest volume
+    let hvl = 0, maxVolume = 0;
+    for (const [s, vol] of Object.entries(volumeByStrike)) {
       const strike = parseFloat(s);
-      if (strike < spot && strike >= spot - range && oi > maxStPut) {
-        maxStPut = oi; stPutWall = strike;
-      }
-    }
-
-    let hvl = 0, maxVol = 0;
-    for (const [s, vol] of Object.entries(volume)) {
-      const strike = parseFloat(s);
-      if (vol > maxVol) { maxVol = vol; hvl = strike; }
-    }
-
-    let gammaLevel = 0, maxCombined = 0;
-    const allStrikes = new Set([...Object.keys(callOI), ...Object.keys(putOI)]);
-    for (const s of allStrikes) {
-      const strike = parseFloat(s);
-      const combined = (callOI[strike] || 0) + (putOI[strike] || 0);
-      if (Math.abs(strike - spot) < spot * 0.08 && combined > maxCombined) {
-        maxCombined = combined;
-        gammaLevel = strike;
+      if (vol > maxVolume) {
+        maxVolume = vol;
+        hvl = strike;
       }
     }
 
@@ -100,13 +85,8 @@ export async function GET(request: Request) {
       callWallOI: maxCall || null,
       putWall: putWall || null,
       putWallOI: maxPut || null,
-      stCallWall: stCallWall || null,
-      stCallWallOI: maxStCall || null,
-      stPutWall: stPutWall || null,
-      stPutWallOI: maxStPut || null,
       hvl: hvl || null,
-      hvlVolume: maxVol || null,
-      gammaLevel: gammaLevel || null,
+      hvlVolume: maxVolume || null,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Failed" }, { status: 500 });
