@@ -140,6 +140,9 @@ export default function Home() {
                 <div className="text-xs text-cyan-400">CALL WALL</div>
                 <div className="text-3xl font-bold mt-1">{data.callWall ?? "—"}</div>
                 <div className="text-xs text-gray-400 mt-1">{data.callWallOI?.toLocaleString() || "—"} OI</div>
+                <div className="text-xs text-gray-400">
+                  {data.callWallDistance != null ? `${data.callWallDistance}% from spot` : ""}
+                </div>
                 <div className="text-xs text-cyan-300">Resistance</div>
               </div>
 
@@ -161,6 +164,9 @@ export default function Home() {
                 <div className="text-xs text-red-400">PUT WALL</div>
                 <div className="text-3xl font-bold mt-1">{data.putWall ?? "—"}</div>
                 <div className="text-xs text-gray-400 mt-1">{data.putWallOI?.toLocaleString() || "—"} OI</div>
+                <div className="text-xs text-gray-400">
+                  {data.putWallDistance != null ? `${data.putWallDistance}% from spot` : ""}
+                </div>
                 <div className="text-xs text-red-300">Support</div>
               </div>
             </div>
@@ -182,21 +188,25 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-gray-700 bg-[#1a1f2e] p-5 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-gray-400">CURRENT PRICE</div>
-                <div className="text-3xl font-bold">${data.spot}</div>
-                <div className="text-xs text-gray-500">Live from Polygon</div>
+            {/* Bottom bar - Expected Move + Max Pain */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="rounded-xl border border-slate-600 bg-[#1a1f2e] p-4 text-center">
+                <div className="text-xs text-gray-400">DAILY EXPECTED MOVE</div>
+                <div className="text-2xl font-bold text-white mt-1">
+                  ±${data.expectedMoveDaily ?? "—"}
+                </div>
               </div>
-              <div className="text-center px-6 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                <div className="text-xs text-emerald-400">CALL WALL</div>
-                <div className="text-xl font-bold text-emerald-300">${data.callWall ?? "—"}</div>
-                <div className="text-xs text-gray-400">{data.callWallOI?.toLocaleString() || "—"} OI</div>
+              <div className="rounded-xl border border-slate-600 bg-[#1a1f2e] p-4 text-center">
+                <div className="text-xs text-gray-400">WEEKLY EXPECTED MOVE</div>
+                <div className="text-2xl font-bold text-white mt-1">
+                  ±${data.expectedMoveWeekly ?? "—"}
+                </div>
               </div>
-              <div className="text-center px-6 py-2 rounded-lg bg-red-500/10 border border-red-500/30">
-                <div className="text-xs text-red-400">PUT WALL</div>
-                <div className="text-xl font-bold text-red-300">${data.putWall ?? "—"}</div>
-                <div className="text-xs text-gray-400">{data.putWallOI?.toLocaleString() || "—"} OI</div>
+              <div className="rounded-xl border border-slate-600 bg-[#1a1f2e] p-4 text-center">
+                <div className="text-xs text-gray-400">MAX PAIN</div>
+                <div className="text-2xl font-bold text-white mt-1">
+                  ${data.maxPain ?? "—"}
+                </div>
               </div>
             </div>
           </>

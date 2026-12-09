@@ -10,16 +10,18 @@ export async function GET(request: Request) {
   }
 
   try {
-    // Spot price
     const quoteRes = await fetch(
       `https://api.polygon.io/v2/aggs/ticker/${symbol}/prev?apiKey=${apiKey}`
     );
     const quoteData = await quoteRes.json();
-    const spot = quoteData.results?.[0]?.c || 0;
+    const spot = quoteData.results?.[0]?.c;
 
-    // Full options chain snapshot
+    if (!spot) {
+      return NextResponse.json({ error: "No price data" }, { status: 404 });
+    }
+
     const optionsRes = await fetch(
-      `https://api.polygon.io/v3/snapshot/options/${symbol}?limit=250&apiKey=${apiKey}`
+      `https://api.polygon.io/v3/snapshot/options/${symbol}?apiKey=${apiKey}&limit=250`
     );
     const optionsData = await optionsRes.json();
     const contracts = optionsData.results || [];
@@ -28,120 +30,105 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "No options data" }, { status: 404 });
     }
 
-    // Group by strike
-    const strikes: Record<number, {
-      callOI: number;
-      putOI: number;
-      callVol: number;
-      putVol: number;
-      expirations: Set<string>;
-    }> = {};
-
-    const expirationOI: Record<string, { call: number; put: number }> = {};
+    const callOI: Record<number, number> = {};
+    const putOI: Record<number, number> = {};
+    const volumeByStrike: Record<number, number> = {};
+    let atmIV = 0;
+    let ivCount = 0;
 
     for (const c of contracts) {
-      const details = c.details || {};
-      const strike = details.strike_price;
-      const exp = details.expiration_date;
+      const strike = c.details?.strike_price;
       const oi = c.open_interest || 0;
-      const vol = c.day?.volume || 0;
-      const type = details.contract_type;
+      const volume = c.day?.volume || 0;
+      const type = (c.details?.contract_type || "").toLowerCase();
+      const iv = c.implied_volatility || 0;
 
       if (!strike) continue;
 
-      if (!strikes[strike]) {
-        strikes[strike] = { callOI: 0, putOI: 0, callVol: 0, putVol: 0, expirations: new Set() };
-      }
+      if (type === "call") callOI[strike] = (callOI[strike] || 0) + oi;
+      if (type === "put") putOI[strike] = (putOI[strike] || 0) + oi;
+      volumeByStrike[strike] = (volumeByStrike[strike] || 0) + volume;
 
-      if (type === "call") {
-        strikes[strike].callOI += oi;
-        strikes[strike].callVol += vol;
-      } else if (type === "put") {
-        strikes[strike].putOI += oi;
-        strikes[strike].putVol += vol;
-      }
-
-      if (exp) strikes[strike].expirations.add(exp);
-
-      if (exp) {
-        if (!expirationOI[exp]) expirationOI[exp] = { call: 0, put: 0 };
-        if (type === "call") expirationOI[exp].call += oi;
-        else if (type === "put") expirationOI[exp].put += oi;
+      // Collect near-ATM IV for expected move
+      if (iv > 0 && Math.abs(strike - spot) / spot < 0.03) {
+        atmIV += iv;
+        ivCount++;
       }
     }
 
-    // Find nearest expiration
-    const today = new Date().toISOString().split("T")[0];
-    const sortedExps = Object.keys(expirationOI).sort();
-    const nearestExp = sortedExps.find(e => e >= today) || sortedExps[0];
+    const avgIV = ivCount > 0 ? atmIV / ivCount : 0.16; // fallback ~16%
 
-    // Call Wall = highest call OI above spot
-    let callWall = 0, maxCallOI = 0;
-    // Put Wall = highest put OI below spot
-    let putWall = 0, maxPutOI = 0;
-    // HVL = highest total volume strike
-    let hvl = 0, maxVol = 0;
-    // Gamma Level = highest combined OI near spot (±8%)
-    let gammaLevel = 0, maxGammaOI = 0;
-    // ST Call / ST Put = highest OI in nearest expiration
-    let stCallWall = 0, maxSTCall = 0;
-    let stPutWall = 0, maxSTPut = 0;
-
-    const nearSpotRange = spot * 0.08;
-
-    for (const [strikeStr, data] of Object.entries(strikes)) {
-      const strike = parseFloat(strikeStr);
-      const totalVol = data.callVol + data.putVol;
-      const totalOI = data.callOI + data.putOI;
-
-      if (strike > spot && data.callOI > maxCallOI) {
-        maxCallOI = data.callOI;
+    // Call wall
+    let callWall = 0, maxCall = 0;
+    for (const [s, oi] of Object.entries(callOI)) {
+      const strike = parseFloat(s);
+      if (strike > spot && oi > maxCall) {
+        maxCall = oi;
         callWall = strike;
       }
+    }
 
-      if (strike < spot && data.putOI > maxPutOI) {
-        maxPutOI = data.putOI;
+    // Put wall
+    let putWall = 0, maxPut = 0;
+    for (const [s, oi] of Object.entries(putOI)) {
+      const strike = parseFloat(s);
+      if (strike < spot && oi > maxPut) {
+        maxPut = oi;
         putWall = strike;
       }
+    }
 
-      if (totalVol > maxVol) {
-        maxVol = totalVol;
-        hvl = strike;
-      }
-
-      if (Math.abs(strike - spot) <= nearSpotRange && totalOI > maxGammaOI) {
-        maxGammaOI = totalOI;
-        gammaLevel = strike;
-      }
-
-      // Short-term = only contracts in nearest expiration
-      if (data.expirations.has(nearestExp)) {
-        if (strike > spot && data.callOI > maxSTCall) {
-          maxSTCall = data.callOI;
-          stCallWall = strike;
-        }
-        if (strike < spot && data.putOI > maxSTPut) {
-          maxSTPut = data.putOI;
-          stPutWall = strike;
-        }
+    // HVL
+    let hvl = 0, maxVolume = 0;
+    for (const [s, vol] of Object.entries(volumeByStrike)) {
+      if (vol > maxVolume) {
+        maxVolume = vol;
+        hvl = parseFloat(s);
       }
     }
+
+    // Max Pain
+    const allStrikes = [...new Set([...Object.keys(callOI), ...Object.keys(putOI)])].map(Number).sort((a, b) => a - b);
+    let maxPain = spot;
+    let minPain = Infinity;
+
+    for (const settle of allStrikes) {
+      let pain = 0;
+      for (const [s, oi] of Object.entries(callOI)) {
+        const strike = parseFloat(s);
+        if (settle > strike) pain += (settle - strike) * oi;
+      }
+      for (const [s, oi] of Object.entries(putOI)) {
+        const strike = parseFloat(s);
+        if (settle < strike) pain += (strike - settle) * oi;
+      }
+      if (pain < minPain) {
+        minPain = pain;
+        maxPain = settle;
+      }
+    }
+
+    // Expected moves
+    const dailyMove = spot * avgIV * Math.sqrt(1 / 365);
+    const weeklyMove = spot * avgIV * Math.sqrt(7 / 365);
+
+    const callDist = callWall ? ((callWall - spot) / spot * 100) : null;
+    const putDist = putWall ? ((putWall - spot) / spot * 100) : null;
 
     return NextResponse.json({
       symbol,
       spot: Number(spot).toFixed(2),
       callWall: callWall || null,
-      callWallOI: maxCallOI || null,
+      callWallOI: maxCall || null,
+      callWallDistance: callDist ? Number(callDist.toFixed(2)) : null,
       putWall: putWall || null,
-      putWallOI: maxPutOI || null,
-      stCallWall: stCallWall || null,
-      stCallWallOI: maxSTCall || null,
-      stPutWall: stPutWall || null,
-      stPutWallOI: maxSTPut || null,
-      gammaLevel: gammaLevel || null,
-      gammaOI: maxGammaOI || null,
+      putWallOI: maxPut || null,
+      putWallDistance: putDist ? Number(putDist.toFixed(2)) : null,
       hvl: hvl || null,
-      hvlVolume: maxVol || null,
+      hvlVolume: maxVolume || null,
+      maxPain: Math.round(maxPain),
+      expectedMoveDaily: Number(dailyMove.toFixed(2)),
+      expectedMoveWeekly: Number(weeklyMove.toFixed(2)),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Failed" }, { status: 500 });
