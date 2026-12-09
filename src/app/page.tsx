@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 
-const PASSWORD = "arete2026"; // Change this to whatever you want
+const PASSWORD = "arete2026";
 
 export default function Home() {
   const [unlocked, setUnlocked] = useState(false);
@@ -121,7 +121,7 @@ export default function Home() {
           <div className="space-y-6">
             <div className="flex items-end justify-between px-2">
               <div>
-                <div className="text-xs text-zinc-500">SPDR S&P 500 ETF</div>
+                <div className="text-xs text-zinc-500">UNDERLYING</div>
                 <div className="text-5xl font-bold">{result.symbol}</div>
               </div>
               <div className="text-right">
@@ -130,15 +130,15 @@ export default function Home() {
               </div>
               <div className="text-right">
                 <div className="text-xs text-zinc-500">REGIME</div>
-                <div className="text-emerald-400 font-semibold text-sm">INSIDE ST RANGE</div>
+                <div className="text-emerald-400 font-semibold text-sm">INSIDE RANGE</div>
               </div>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <WallCard title="CALL WALL" value={result.callWall} pct="+2.31%" label="Resistance" border="border-cyan-500/40" />
-              <WallCard title="ST CALL WALL" value="690.00" pct="+0.85%" label="Near resistance" border="border-orange-500/40" badge="FRONT WEEK" />
-              <WallCard title="ST PUT WALL" value="675.00" pct="-1.34%" label="Near support" border="border-orange-500/40" badge="FRONT WEEK" />
-              <WallCard title="PUT WALL" value={result.putWall} pct="-3.54%" label="Support" border="border-red-500/40" />
+              <WallCard title="CALL WALL" value={result.callWall || "—"} pct={result.callWall ? `${(((result.callWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Resistance" border="border-cyan-500/40" />
+              <WallCard title="ST CALL WALL" value={result.stCallWall || "—"} pct={result.stCallWall ? `${(((result.stCallWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Near resistance" border="border-orange-500/40" badge="FRONT" />
+              <WallCard title="ST PUT WALL" value={result.stPutWall || "—"} pct={result.stPutWall ? `${(((result.stPutWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Near support" border="border-orange-500/40" badge="FRONT" />
+              <WallCard title="PUT WALL" value={result.putWall || "—"} pct={result.putWall ? `${(((result.putWall - result.spot) / result.spot) * 100).toFixed(2)}%` : ""} label="Support" border="border-red-500/40" />
             </div>
 
             <div className="bg-zinc-900/40 border border-zinc-800 rounded-2xl p-6">
@@ -146,46 +146,45 @@ export default function Home() {
                 <div className="flex flex-col justify-center">
                   <div className="text-xs text-zinc-500 uppercase">Current Price</div>
                   <div className="text-5xl font-bold mt-1">${result.spot}</div>
-                  <div className="text-xs text-zinc-500 mt-2">Last Updated: 4:15 PM ET</div>
+                  <div className="text-xs text-zinc-500 mt-2">Live from Polygon</div>
                 </div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4">
                   <div className="text-emerald-400 text-xs uppercase">Call Wall</div>
-                  <div className="text-3xl font-bold text-emerald-400">${result.callWall}</div>
-                  <div className="text-xs text-zinc-400 mt-1">Strength: <span className="text-emerald-400">Strong</span></div>
-                  <div className="mt-3 h-20 bg-zinc-900 rounded flex items-end justify-around px-1">
-                    {[35, 50, 65, 80, 100, 70, 50, 35].map((h, i) => (
-                      <div key={i} className="w-3 bg-emerald-500 rounded-t" style={{ height: `${h}%` }} />
-                    ))}
-                  </div>
+                  <div className="text-3xl font-bold text-emerald-400">${result.callWall || "—"}</div>
+                  <div className="text-xs text-zinc-400 mt-1">Highest OI above spot</div>
                 </div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4">
                   <div className="text-red-400 text-xs uppercase">Put Wall</div>
-                  <div className="text-3xl font-bold text-red-400">${result.putWall}</div>
-                  <div className="text-xs text-zinc-400 mt-1">Strength: <span className="text-red-400">Strong</span></div>
-                  <div className="mt-3 h-20 bg-zinc-900 rounded flex items-end justify-around px-1">
-                    {[30, 45, 60, 80, 95, 75, 55, 40].map((h, i) => (
-                      <div key={i} className="w-3 bg-red-500 rounded-t" style={{ height: `${h}%` }} />
-                    ))}
-                  </div>
+                  <div className="text-3xl font-bold text-red-400">${result.putWall || "—"}</div>
+                  <div className="text-xs text-zinc-400 mt-1">Highest OI below spot</div>
                 </div>
               </div>
-              <div className="mt-8 relative h-14">
-                <div className="absolute top-1/2 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-zinc-600 to-red-500 rounded"></div>
-                <div className="absolute top-1/2 left-[18%] -translate-x-1/2 -translate-y-1/2 w-4 h-4 bg-emerald-400 rounded-full border-2 border-zinc-900"></div>
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full border-2 border-zinc-900"></div>
-                <div className="absolute top-1/2 left-[82%] -translate-x-1/2 -translate-y-1/2 w-4 h-4 bg-red-400 rounded-full border-2 border-zinc-900"></div>
-              </div>
-            </div>
 
-            <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-6">
-              <div className="text-sm font-medium mb-8">LEVEL MAP</div>
-              <div className="relative h-24">
-                <div className="absolute top-1/2 left-4 right-4 h-px bg-zinc-700"></div>
-                <MapDot left="8%" label="PW" value={result.putWall} color="bg-orange-400" />
-                <MapDot left="28%" label="ST PW" value="675" color="bg-orange-300" />
-                <MapDot left="50%" label="SPOT" value={result.spot} color="bg-white" />
-                <MapDot left="72%" label="ST CW" value="690" color="bg-cyan-300" />
-                <MapDot left="92%" label="CW" value={result.callWall} color="bg-cyan-400" />
+              <div className="mt-8 relative h-16">
+                <div className="absolute top-1/2 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-zinc-600 to-red-500 rounded"></div>
+                {result.putWall && (
+                  <div className="absolute top-1/2 -translate-y-1/2" style={{ left: "15%" }}>
+                    <div className="w-4 h-4 bg-red-400 rounded-full border-2 border-zinc-900"></div>
+                    <div className="absolute top-5 left-1/2 -translate-x-1/2 text-xs text-center whitespace-nowrap">
+                      <div className="text-zinc-400">PW</div>
+                      <div>{result.putWall}</div>
+                    </div>
+                  </div>
+                )}
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full border-2 border-zinc-900"></div>
+                <div className="absolute top-6 left-1/2 -translate-x-1/2 text-xs text-center">
+                  <div className="text-zinc-400">SPOT</div>
+                  <div>{result.spot}</div>
+                </div>
+                {result.callWall && (
+                  <div className="absolute top-1/2 -translate-y-1/2" style={{ left: "85%" }}>
+                    <div className="w-4 h-4 bg-emerald-400 rounded-full border-2 border-zinc-900"></div>
+                    <div className="absolute top-5 left-1/2 -translate-x-1/2 text-xs text-center whitespace-nowrap">
+                      <div className="text-zinc-400">CW</div>
+                      <div>{result.callWall}</div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -203,20 +202,8 @@ function WallCard({ title, value, pct, label, border, badge }: any) {
         {badge && <span className="text-[10px] bg-zinc-800 px-2 py-0.5 rounded text-zinc-400">{badge}</span>}
       </div>
       <div className="text-3xl font-bold">{value}</div>
-      <div className="text-xs text-zinc-500 mt-2">{pct} from spot</div>
+      {pct && <div className="text-xs text-zinc-500 mt-2">{pct} from spot</div>}
       <div className="text-xs text-zinc-400 mt-1">{label}</div>
-    </div>
-  );
-}
-
-function MapDot({ left, label, value, color }: any) {
-  return (
-    <div className="absolute top-1/2 -translate-y-1/2" style={{ left }}>
-      <div className={`w-3.5 h-3.5 rounded-full ${color} border-2 border-zinc-900 -translate-x-1/2`}></div>
-      <div className="absolute top-5 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
-        <div className="text-[10px] text-zinc-400">{label}</div>
-        <div className="text-xs font-medium">{value}</div>
-      </div>
     </div>
   );
 }
