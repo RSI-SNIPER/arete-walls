@@ -1,48 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 
 export default function ChainPage() {
   const [symbol, setSymbol] = useState("SPY");
   const [data, setData] = useState<any>(null);
-  const [unlocked, setUnlocked] = useState(false);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (localStorage.getItem("arete-unlocked") === "true") setUnlocked(true);
-  }, []);
-
-  function handleUnlock() {
-    if (password === "arete") {
-      localStorage.setItem("arete-unlocked", "true");
-      setUnlocked(true);
-      setError("");
-    } else {
-      setError("Wrong code");
-    }
-  }
 
   async function fetchChain() {
     const res = await fetch(`/api/chain?symbol=${symbol}`);
     const json = await res.json();
     setData(json);
-  }
-
-  if (!unlocked) {
-    return (
-      <div className="min-h-screen bg-[#0b0f19] text-white flex items-center justify-center">
-        <div className="w-full max-w-sm text-center">
-          <div className="w-12 h-12 bg-emerald-500 rounded-xl flex items-center justify-center text-black font-bold text-xl mx-auto mb-6">A</div>
-          <h1 className="text-2xl font-bold mb-2">Arete Walls</h1>
-          <p className="text-zinc-400 text-sm mb-6">Enter the access code</p>
-          <input type="password" className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-center" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleUnlock()} />
-          {error && <p className="text-red-400 text-sm mt-3">{error}</p>}
-          <button onClick={handleUnlock} className="mt-4 w-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3 rounded-xl">Unlock</button>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -56,7 +24,7 @@ export default function ChainPage() {
           <Link href="/" className="text-zinc-400 hover:text-white">Walls</Link>
           <Link href="/chain" className="text-white font-medium">Chain</Link>
         </nav>
-        <button onClick={() => { localStorage.removeItem("arete-unlocked"); setUnlocked(false); }} className="text-xs text-zinc-500">Lock</button>
+        <button onClick={() => { localStorage.removeItem("arete-unlocked"); window.location.href = "/"; }} className="text-xs text-zinc-500">Lock</button>
       </header>
 
       <main className="max-w-5xl mx-auto px-6 py-10">
