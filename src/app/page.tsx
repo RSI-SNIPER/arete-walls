@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 
 const PASSWORD = "arete2026";
 
@@ -69,6 +70,11 @@ export default function Home() {
           <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center text-black font-bold">A</div>
           <div className="text-xl font-semibold">Arete Walls</div>
         </div>
+        <nav className="flex gap-6 text-sm">
+          <Link href="/" className="text-white font-medium">Walls</Link>
+          <Link href="/chain" className="text-zinc-400 hover:text-white">Chain</Link>
+          <Link href="/history" className="text-zinc-400 hover:text-white">History</Link>
+        </nav>
         <button onClick={() => { localStorage.removeItem("arete_unlocked"); setUnlocked(false); }} className="text-xs text-zinc-500 hover:text-white">Lock</button>
       </header>
 

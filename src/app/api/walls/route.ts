@@ -47,7 +47,6 @@ export async function GET(request: Request) {
       }
     }
 
-    // Walls
     let callWall = 0, maxCall = 0;
     for (const [s, oi] of Object.entries(callOI)) {
       const strike = parseFloat(s);
@@ -60,7 +59,6 @@ export async function GET(request: Request) {
       if (strike < spot && oi > maxPut) { maxPut = oi; putWall = strike; }
     }
 
-    // ST walls (within ~4%)
     const range = spot * 0.04;
     let stCallWall = 0, maxStCall = 0;
     for (const [s, oi] of Object.entries(callOI)) {
@@ -78,14 +76,12 @@ export async function GET(request: Request) {
       }
     }
 
-    // HVL - highest volume strike
     let hvl = 0, maxVol = 0;
     for (const [s, vol] of Object.entries(volume)) {
       const strike = parseFloat(s);
       if (vol > maxVol) { maxVol = vol; hvl = strike; }
     }
 
-    // Simple Gamma Flip proxy (highest combined OI near spot)
     let gammaLevel = 0, maxCombined = 0;
     const allStrikes = new Set([...Object.keys(callOI), ...Object.keys(putOI)]);
     for (const s of allStrikes) {
