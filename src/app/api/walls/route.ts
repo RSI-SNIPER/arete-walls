@@ -28,20 +28,26 @@ export async function GET(request: Request) {
 
     const callOI: Record<number, number> = {};
     const putOI: Record<number, number> = {};
+    const volume: Record<number, number> = {};
 
     for (const c of contracts) {
       const details = c.details || {};
       const strike = details.strike_price;
       const oi = c.open_interest || 0;
+      const vol = c.day?.volume || 0;
       const type = (details.contract_type || "").toLowerCase();
 
-      if (!strike || oi === 0) continue;
+      if (!strike) continue;
 
-      if (type === "call") callOI[strike] = (callOI[strike] || 0) + oi;
-      if (type === "put") putOI[strike] = (putOI[strike] || 0) + oi;
+      volume[strike] = (volume[strike] || 0) + vol;
+
+      if (oi > 0) {
+        if (type === "call") callOI[strike] = (callOI[strike] || 0) + oi;
+        if (type === "put") putOI[strike] = (putOI[strike] || 0) + oi;
+      }
     }
 
-    // Full walls
+    // Walls
     let callWall = 0, maxCall = 0;
     for (const [s, oi] of Object.entries(callOI)) {
       const strike = parseFloat(s);
@@ -54,8 +60,8 @@ export async function GET(request: Request) {
       if (strike < spot && oi > maxPut) { maxPut = oi; putWall = strike; }
     }
 
-    // Short-term walls (nearest high OI within ~5% of spot)
-    const range = spot * 0.05;
+    // ST walls (within ~4%)
+    const range = spot * 0.04;
     let stCallWall = 0, maxStCall = 0;
     for (const [s, oi] of Object.entries(callOI)) {
       const strike = parseFloat(s);
@@ -72,13 +78,39 @@ export async function GET(request: Request) {
       }
     }
 
+    // HVL - highest volume strike
+    let hvl = 0, maxVol = 0;
+    for (const [s, vol] of Object.entries(volume)) {
+      const strike = parseFloat(s);
+      if (vol > maxVol) { maxVol = vol; hvl = strike; }
+    }
+
+    // Simple Gamma Flip proxy (highest combined OI near spot)
+    let gammaLevel = 0, maxCombined = 0;
+    const allStrikes = new Set([...Object.keys(callOI), ...Object.keys(putOI)]);
+    for (const s of allStrikes) {
+      const strike = parseFloat(s);
+      const combined = (callOI[strike] || 0) + (putOI[strike] || 0);
+      if (Math.abs(strike - spot) < spot * 0.08 && combined > maxCombined) {
+        maxCombined = combined;
+        gammaLevel = strike;
+      }
+    }
+
     return NextResponse.json({
       symbol,
       spot: Number(spot).toFixed(2),
       callWall: callWall || null,
+      callWallOI: maxCall || null,
       putWall: putWall || null,
+      putWallOI: maxPut || null,
       stCallWall: stCallWall || null,
+      stCallWallOI: maxStCall || null,
       stPutWall: stPutWall || null,
+      stPutWallOI: maxStPut || null,
+      hvl: hvl || null,
+      hvlVolume: maxVol || null,
+      gammaLevel: gammaLevel || null,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Failed" }, { status: 500 });
