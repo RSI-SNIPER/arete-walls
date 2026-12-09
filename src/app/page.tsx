@@ -12,15 +12,16 @@ export default function Home() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (typeof window !== "undefined" && localStorage.getItem("arete_unlocked") === "true") {
+    if (localStorage.getItem("arete_unlocked") === "true") {
       setUnlocked(true);
     }
   }, []);
 
   const handleUnlock = () => {
-    if (password === "aretewalls") {
+    if (password === "arete2026") {
       localStorage.setItem("arete_unlocked", "true");
       setUnlocked(true);
+      setError("");
     } else {
       setError("Wrong password");
     }
@@ -29,22 +30,23 @@ export default function Home() {
   const handleLock = () => {
     localStorage.removeItem("arete_unlocked");
     setUnlocked(false);
+    setData(null);
   };
 
   const lookup = async () => {
     if (!symbol.trim()) return;
     setLoading(true);
     setError("");
+    setData(null);
     try {
       const res = await fetch(`/api/walls?symbol=${symbol.trim().toUpperCase()}`);
       const json = await res.json();
       if (json.error) {
         setError(json.error);
-        setData(null);
       } else {
         setData(json);
       }
-    } catch (e) {
+    } catch {
       setError("Failed to fetch");
     }
     setLoading(false);
@@ -62,6 +64,7 @@ export default function Home() {
             onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
             placeholder="Password"
             className="w-full px-4 py-3 rounded-lg bg-[#1a1f2e] border border-gray-700 focus:outline-none focus:border-emerald-400"
+            autoFocus
           />
           <button
             onClick={handleUnlock}
@@ -77,7 +80,6 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-white">
-      {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded bg-emerald-500 flex items-center justify-center font-bold text-black">A</div>
@@ -96,7 +98,6 @@ export default function Home() {
           <p className="text-gray-400 mt-2">Identify high open interest walls shaping price action.</p>
         </div>
 
-        {/* Search */}
         <div className="flex gap-3 max-w-xl mx-auto mb-10">
           <input
             value={symbol}
@@ -118,7 +119,6 @@ export default function Home() {
 
         {data && (
           <>
-            {/* Header stats */}
             <div className="grid grid-cols-3 gap-4 mb-6 text-center">
               <div>
                 <div className="text-xs text-gray-400">UNDERLYING</div>
@@ -134,12 +134,11 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Four wall cards */}
             <div className="grid grid-cols-4 gap-4 mb-6">
               <div className="rounded-xl border border-cyan-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-cyan-400">CALL WALL</div>
                 <div className="text-3xl font-bold mt-1">{data.callWall ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">{data.callWallOI?.toLocaleString()} OI</div>
+                <div className="text-xs text-gray-400 mt-1">{data.callWallOI?.toLocaleString() || "—"} OI</div>
                 <div className="text-xs text-cyan-300">Resistance</div>
               </div>
 
@@ -158,12 +157,11 @@ export default function Home() {
               <div className="rounded-xl border border-red-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-red-400">PUT WALL</div>
                 <div className="text-3xl font-bold mt-1">{data.putWall ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">{data.putWallOI?.toLocaleString()} OI</div>
+                <div className="text-xs text-gray-400 mt-1">{data.putWallOI?.toLocaleString() || "—"} OI</div>
                 <div className="text-xs text-red-300">Support</div>
               </div>
             </div>
 
-            {/* Gamma + HVL */}
             <div className="grid grid-cols-2 gap-4 mb-6">
               <div className="rounded-xl border border-purple-500/40 bg-[#1a1f2e] p-4">
                 <div className="text-xs text-purple-400">GAMMA LEVEL</div>
@@ -182,7 +180,6 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Bottom price bar */}
             <div className="rounded-xl border border-gray-700 bg-[#1a1f2e] p-5 flex items-center justify-between">
               <div>
                 <div className="text-xs text-gray-400">CURRENT PRICE</div>
@@ -192,12 +189,12 @@ export default function Home() {
               <div className="text-center px-6 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
                 <div className="text-xs text-emerald-400">CALL WALL</div>
                 <div className="text-xl font-bold text-emerald-300">${data.callWall ?? "—"}</div>
-                <div className="text-xs text-gray-400">{data.callWallOI?.toLocaleString()} OI</div>
+                <div className="text-xs text-gray-400">{data.callWallOI?.toLocaleString() || "—"} OI</div>
               </div>
               <div className="text-center px-6 py-2 rounded-lg bg-red-500/10 border border-red-500/30">
                 <div className="text-xs text-red-400">PUT WALL</div>
                 <div className="text-xl font-bold text-red-300">${data.putWall ?? "—"}</div>
-                <div className="text-xs text-gray-400">{data.putWallOI?.toLocaleString()} OI</div>
+                <div className="text-xs text-gray-400">{data.putWallOI?.toLocaleString() || "—"} OI</div>
               </div>
             </div>
           </>
