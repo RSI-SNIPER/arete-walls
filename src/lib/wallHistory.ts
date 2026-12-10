@@ -39,6 +39,10 @@ export type NetGexTrack = {
   last: Partial<Record<NetGexKey, number>>;
   lastExp: Partial<Record<NetGexKey, string>>;
   changes: NetGexChange[];
+  // Debounce state (shared across clients because it lives in the same server record):
+  logged?: Partial<Record<NetGexKey, number>>; // value of the last LOGGED entry (anchor until the first entry)
+  loggedExp?: Partial<Record<NetGexKey, string>>;
+  pending?: Partial<Record<NetGexKey, { value: number; count: number; at: string; exp?: string }>>; // candidate awaiting confirmation
 };
 export type NetGexChange = Omit<WallChange, "key"> & { key: NetGexKey };
 
@@ -67,6 +71,9 @@ export type WallHistory = {
 
 const PREFIX = "arete-wall-history:";
 const MAX_CHANGES = 300;
+// Net GEX log debounce
+export const FLIP_LOG_MIN_PCT = 0.005; // Gamma Flip / ST Gamma Flip: min move vs last logged value, as a fraction of spot (~3.5 pts on SPY)
+export const CONFIRM_READINGS = 2; // consecutive readings a new Net GEX value must hold before it is logged
 // Walls tied to the shortest expiration: when that expiration rolls (e.g. after 4pm ET),
 // a different strike is expected, so it's logged but not shown as "moved".
 const SHORT_DATED: LevelKey[] = [
@@ -257,7 +264,8 @@ export function applyReading(
   asOf: string,
   values: Partial<Record<LevelKey, number>>,
   exp: string,
-  nowIso: string
+  nowIso: string,
+  spot?: number
 ): { h: WallHistory | null; write: boolean } {
   const symbol = normSymbol(symbolRaw);
   const now = nowIso;
@@ -325,6 +333,75 @@ export function applyReading(
     }
   };
 
+  // Net GEX logging is debounced (the card itself still shows live values):
+  //  - Gamma Flip / ST Gamma Flip: log only if the new value differs from the LAST LOGGED value by at least
+  //    FLIP_LOG_MIN_PCT of spot AND the same new value is seen on CONFIRM_READINGS consecutive readings.
+  //  - Net GEX +/-, all-exp and ST: log only if the new strike is seen on CONFIRM_READINGS consecutive readings.
+  // The pending candidate lives in ng.pending so it survives across requests, clients and compare-and-set retries.
+  const stepNetGex = (ng: NetGexTrack, hadAnchor: boolean) => {
+    const logged = (ng.logged ||= {});
+    const loggedExp = (ng.loggedExp ||= {});
+    const pending = (ng.pending ||= {});
+    for (const { key } of NET_GEX_DEFS) {
+      const v = values[key];
+      if (v === undefined) continue;
+
+      if (!hadAnchor) {
+        if (afterOpen) {
+          ng.open[key] = v;
+          ng.openAt[key] = at;
+          if (exp) ng.openExp[key] = exp;
+          logged[key] = v;
+          if (exp) loggedExp[key] = exp;
+        }
+        ng.last[key] = v;
+        if (exp) ng.lastExp[key] = exp;
+        continue;
+      }
+      if (ng.open[key] === undefined) {
+        // level missing at anchor time: its first later value becomes its anchor
+        ng.open[key] = v;
+        ng.openAt[key] = at;
+        if (exp) ng.openExp[key] = exp;
+      }
+      if (logged[key] === undefined) {
+        // Records written before debouncing: the last logged entry (if any) is the reference, else the anchor.
+        const prior = ng.changes.filter((c) => c.key === key);
+        logged[key] = prior.length ? prior[prior.length - 1].to : (ng.open[key] ?? v);
+        if (ng.openExp[key]) loggedExp[key] = ng.openExp[key];
+      }
+      ng.last[key] = v; // live value (card)
+      if (exp) ng.lastExp[key] = exp;
+
+      const base = logged[key] as number;
+      const isFlip = key === "gammaFlip" || key === "stGammaFlip";
+      const bigEnough =
+        !isFlip || !(spot && spot > 0) ? v !== base : Math.abs(v - base) >= FLIP_LOG_MIN_PCT * spot;
+
+      if (!bigEnough) {
+        delete pending[key]; // back within the band of the last logged value: drop any candidate
+        continue;
+      }
+      const p = pending[key];
+      if (p && p.value === v) {
+        if (p.at !== at) p.count += 1; // a repeated identical reading (same data timestamp) is not a new reading
+      } else {
+        pending[key] = { value: v, count: 1, at, exp: exp || undefined };
+      }
+      const cand = pending[key]!;
+      if (cand.count >= CONFIRM_READINGS) {
+        const dup = ng.changes.some((c) => c.key === key && c.from === base && c.to === v && c.at === at);
+        if (!dup) {
+          ng.changes.push({ key, from: base, to: v, at, fromExp: loggedExp[key], toExp: exp || undefined });
+          if (ng.changes.length > MAX_CHANGES) ng.changes.splice(0, ng.changes.length - MAX_CHANGES);
+        }
+        logged[key] = v;
+        if (exp) loggedExp[key] = exp;
+        delete pending[key];
+      }
+    }
+  };
+
   const hadAnchor = !!h.anchored;
   step(h as unknown as Track<WallKey>, WALL_DEFS, hadAnchor);
   if (!hadAnchor && afterOpen && Object.keys(h.open).length > 0) h.anchored = true;
@@ -334,7 +411,7 @@ export function applyReading(
   if (NET_GEX_DEFS.some(({ key }) => values[key] !== undefined)) {
     const ng: NetGexTrack = (h.netGex ||= emptyNetGex());
     const ngHad = !!ng.anchored;
-    step(ng as unknown as Track<NetGexKey>, NET_GEX_DEFS, ngHad);
+    stepNetGex(ng, ngHad);
     if (!ngHad && afterOpen && Object.keys(ng.open).length > 0) ng.anchored = true;
   }
   return { h, write: true };
@@ -367,13 +444,14 @@ export function recordReading(
   asOf: string,
   values: Partial<Record<LevelKey, number>>,
   exp: string,
-  nowIso?: string
+  nowIso?: string,
+  spot?: number
 ): WallHistory | null {
   const symbol = normSymbol(symbolRaw);
   const now = nowIso || new Date().toISOString();
   if (!symbol) return null;
   const { h: stored } = readStored(symbol);
-  const r = applyReading(stored, symbol, asOf, values, exp, now);
+  const r = applyReading(stored, symbol, asOf, values, exp, now, spot);
   if (r.write && r.h) writeStored(symbol, r.h);
   return r.h;
 }
@@ -421,7 +499,11 @@ export function movedInfo(h: WallHistory | null, key: WallKey): MovedInfo | null
 export function netGexMovedInfo(h: WallHistory | null, key: NetGexKey): MovedInfo | null {
   const ng = h?.netGex;
   if (!ng || ng.anchored === false) return null;
-  return tagFrom(ng, key);
+  // The tag follows the last LOGGED (debounced) value, not the live reading.
+  const loggedVal = ng.logged?.[key];
+  if (loggedVal === undefined) return tagFrom(ng, key);
+  const view = { ...ng, last: { ...ng.last, [key]: loggedVal }, lastExp: { ...ng.lastExp, [key]: ng.loggedExp?.[key] ?? ng.lastExp[key] } };
+  return tagFrom(view as unknown as Track<NetGexKey>, key);
 }
 
 function tagFrom<K extends LevelKey>(t: Track<K>, key: K): MovedInfo | null {

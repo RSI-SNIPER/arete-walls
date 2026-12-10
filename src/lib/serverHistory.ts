@@ -70,7 +70,7 @@ export async function recordServerHistory(
       const raws = (await redis(["MGET", ...keys])) as (string | null)[];
       const idx = raws.findIndex((r) => !!r);
       const stored = idx >= 0 ? normalizeHistory(JSON.parse(raws[idx] as string), symbol) : null;
-      const r = applyReading(stored, symbol, asOf, values, exp, now);
+      const r = applyReading(stored, symbol, asOf, values, exp, now, spotOf(payload));
       last = r.h;
       if (!r.h || !r.write) return r.h;
       const nextRaw = JSON.stringify(r.h);
@@ -86,6 +86,11 @@ export async function recordServerHistory(
     return null;
   }
 }
+
+const spotOf = (payload: Record<string, any>) => {
+  const n = parseFloat(String(payload?.spot ?? ""));
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+};
 
 // One Redis round trip per cached bundle (the same bundle object is shared by /api/walls and /api/chain).
 const memo = new WeakMap<object, Promise<WallHistory | null>>();

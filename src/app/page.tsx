@@ -249,7 +249,7 @@ function WallChangesLog({ history, symbol }: { history: WallHistory | null; symb
   const openTimes = history ? Object.values(history.openAt).filter(Boolean).sort() : [];
   const firstAt = openTimes[0] ? fmtETShort(openTimes[0] as string) : "";
   return (
-    <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+    <section className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
       <div className="flex items-center justify-between gap-3 border-b border-[#1f1f23] px-5 sm:px-[22px] py-[12px]">
         <div className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
           <i className="h-[14px] w-[3px] rounded-sm bg-[#F5A524]" />
@@ -260,7 +260,7 @@ function WallChangesLog({ history, symbol }: { history: WallHistory | null; symb
       {rows.length === 0 ? (
         <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No wall changes for {symbol} yet today.</div>
       ) : (
-        <ul className="divide-y divide-[#1a1a1e]">
+        <ul className="max-h-[440px] flex-1 divide-y divide-[#1a1a1e] overflow-y-auto">
           {rows.map((r, i) => (
             <li key={`${r.key}-${r.at}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-5 sm:px-[22px] py-[9px] text-[13px]">
               <span className="w-[72px] whitespace-nowrap text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
@@ -339,7 +339,7 @@ function NetGexChangesLog({ history, symbol }: { history: WallHistory | null; sy
   const openTimes = ng ? Object.values(ng.openAt).filter(Boolean).sort() : [];
   const firstAt = openTimes[0] ? fmtETShort(openTimes[0] as string) : "";
   return (
-    <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+    <section className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
       <div className="flex items-center justify-between gap-3 border-b border-[#1f1f23] px-5 sm:px-[22px] py-[12px]">
         <div className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
           <i className="h-[14px] w-[3px] rounded-sm bg-[#22d3ee]" />
@@ -350,7 +350,7 @@ function NetGexChangesLog({ history, symbol }: { history: WallHistory | null; sy
       {rows.length === 0 ? (
         <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No Net GEX changes for {symbol} yet today.</div>
       ) : (
-        <ul className="divide-y divide-[#1a1a1e]">
+        <ul className="max-h-[440px] flex-1 divide-y divide-[#1a1a1e] overflow-y-auto">
           {rows.map((r, i) => (
             <li key={`${r.key}-${r.at}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-5 sm:px-[22px] py-[9px] text-[13px]">
               <span className="w-[72px] whitespace-nowrap text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
@@ -454,7 +454,8 @@ export default function Home() {
       }
     }
     const { values, exp } = wallsFromPayload(json);
-    setHistory(recordReading(sym, String(json?.asOf || ""), values, exp));
+    const spotN = parseFloat(String(json?.spot ?? ""));
+    setHistory(recordReading(sym, String(json?.asOf || ""), values, exp, undefined, Number.isFinite(spotN) && spotN > 0 ? spotN : undefined));
   };
 
   // One request at a time. Each new search gets a new id so a slow older response can't overwrite it.
@@ -852,9 +853,6 @@ export default function Home() {
               </div>
             </section>
 
-            {/* Net GEX changes today (separate from the wall log) */}
-            <NetGexChangesLog history={history} symbol={data.symbol} />
-
             {/* Expected range */}
             <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
               <div className="flex items-center gap-[10px] border-b border-[#1f1f23] px-5 sm:px-[22px] py-[15px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
@@ -888,8 +886,11 @@ export default function Home() {
               </div>
             </section>
 
-            {/* Wall changes today */}
-            <WallChangesLog history={history} symbol={data.symbol} />
+            {/* Change logs side by side below Expected Range: Net GEX (left) | Walls (right); stacked on narrow screens */}
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
+              <NetGexChangesLog history={history} symbol={data.symbol} />
+              <WallChangesLog history={history} symbol={data.symbol} />
+            </div>
           </>
         )}
       </main>
