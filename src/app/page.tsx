@@ -1,8 +1,19 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { GateScreen, HelmetLogo, LockIcon, SearchIcon, fmtAsOfET, useGate } from "@/components/shared";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import {
+  fmtETShort,
+  fmtStrike,
+  logRows,
+  movedInfo,
+  recordReading,
+  wallsFromPayload,
+  type WallHistory,
+  type WallKey,
+} from "@/lib/wallHistory";
 
 const NA = "\u2014";
 const MINUS = "\u2212";
@@ -14,10 +25,6 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const show = (v: unknown) => (isMissing(v) ? NA : String(v));
-const fmtInt = (v: unknown) => {
-  const n = num(v);
-  return n === null ? NA : n.toLocaleString("en-US");
-};
 const fmt2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtP = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const moveMoney = (v: unknown) => {
@@ -229,6 +236,56 @@ function RangeBar({
   );
 }
 
+function WallChangesLog({ history, symbol }: { history: WallHistory | null; symbol: string }) {
+  const rows = logRows(history);
+  const openTimes = history ? Object.values(history.openAt).filter(Boolean).sort() : [];
+  const firstAt = openTimes[0] ? fmtETShort(openTimes[0] as string) : "";
+  return (
+    <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+      <div className="flex items-center justify-between gap-3 border-b border-[#1f1f23] px-5 sm:px-[22px] py-[12px]">
+        <div className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
+          <i className="h-[14px] w-[3px] rounded-sm bg-[#F5A524]" />
+          Wall Changes Today
+        </div>
+        {firstAt && <span className="text-[11px] text-[#71717a]">First reading {firstAt} ET</span>}
+      </div>
+      {rows.length === 0 ? (
+        <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No wall changes for {symbol} yet today.</div>
+      ) : (
+        <ul className="divide-y divide-[#1a1a1e]">
+          {rows.map((r, i) => (
+            <li key={`${r.key}-${r.at}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-5 sm:px-[22px] py-[9px] text-[13px]">
+              <span className="w-[72px] whitespace-nowrap text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
+              <span className="font-semibold text-[#e4e4e7]">
+                {r.label}
+                {r.rolled && <span className="ml-2 text-[11px] font-normal text-[#71717a]">expiration rolled</span>}
+              </span>
+              <span className="whitespace-nowrap">
+                <span className="text-[#8b8b93]">{fmtStrike(r.from)}</span>
+                <span className="mx-2 text-[#71717a]">&rarr;</span>
+                <b className="font-bold text-white">{fmtStrike(r.to)}</b>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function MovedTag({ history, wallKey }: { history: WallHistory | null; wallKey: WallKey }) {
+  const m = movedInfo(history, wallKey);
+  if (!m) return null;
+  return (
+    <span
+      className="inline-flex items-center whitespace-nowrap rounded-md border border-[#F5A524]/40 bg-[#F5A524]/10 px-[7px] py-[1px] text-[11px] font-medium text-[#F5A524]"
+      title={`First reading today at ${fmtETShort(m.openAt)} ET`}
+    >
+      was {fmtStrike(m.open)} at open &middot; moved {fmtETShort(m.movedAt)} ET
+    </span>
+  );
+}
+
 /* ---------------- Tiles / columns ---------------- */
 
 function Tile({
@@ -238,6 +295,7 @@ function Tile({
   meta,
   pct,
   pctClass = "text-[#a1a1aa]",
+  tag,
 }: {
   name: string;
   value: string;
@@ -245,12 +303,16 @@ function Tile({
   meta: React.ReactNode;
   pct: string;
   pctClass?: string;
+  tag?: React.ReactNode;
 }) {
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-[#1a1a1e] px-5 sm:px-[22px] py-[13px] last:border-b-0">
       <div className="min-w-0">
         <div className="text-[15px] font-semibold text-[#e4e4e7]">{name}</div>
-        <div className="mt-[5px] flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-[#8b8b93]">{meta}</div>
+        <div className="mt-[5px] flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#8b8b93]">
+          {meta}
+          {tag}
+        </div>
       </div>
       <div>
         <div className={`text-right text-[32px] sm:text-[36px] font-bold leading-none tracking-[-0.03em] ${valueClass}`}>{value}</div>
@@ -287,28 +349,71 @@ export default function Home() {
   const handleLock = () => {
     lock();
     setData(null);
+    setHistory(null);
   };
+
+  const [history, setHistory] = useState<WallHistory | null>(null);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recordWalls = (json: any) => {
+    const sym = String(json?.symbol || "").toUpperCase();
+    const { values, exp } = wallsFromPayload(json);
+    setHistory(recordReading(sym, String(json?.asOf || ""), values, exp));
+  };
+
+  // One request at a time. Each new search gets a new id so a slow older response can't overwrite it.
+  const reqIdRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const fetchWalls = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const sym = symbol.trim().toUpperCase();
-    if (!sym || loading) return;
+    if (!sym) return;
+    const id = ++reqIdRef.current;
+    inFlightRef.current = true;
     setLoading(true);
     setError("");
 
     try {
       const res = await fetch(`/api/walls?symbol=${encodeURIComponent(sym)}`, { cache: "no-store" });
       const json = await res.json();
+      if (id !== reqIdRef.current) return;
       if (!res.ok) throw new Error(json.error || "Failed to fetch");
       setData(json);
+      recordWalls(json);
     } catch (err: any) {
+      if (id !== reqIdRef.current) return;
       setError(err.message);
       setData(null);
     } finally {
-      setLoading(false);
+      if (id === reqIdRef.current) {
+        inFlightRef.current = false;
+        setLoading(false);
+      }
     }
   };
 
+  // Background refresh for the symbol currently shown: no loading state, and on error the
+  // last good data stays on screen.
+  const loadedSymbol: string = data?.symbol || "";
+  const refreshWalls = useCallback(async () => {
+    if (!loadedSymbol || inFlightRef.current) return;
+    const id = reqIdRef.current;
+    inFlightRef.current = true;
+    try {
+      const res = await fetch(`/api/walls?symbol=${encodeURIComponent(loadedSymbol)}`, { cache: "no-store" });
+      const json = await res.json();
+      if (id !== reqIdRef.current || !res.ok || json.error) return;
+      setData(json);
+      recordWalls(json);
+    } catch {
+      // keep showing the last good data
+    } finally {
+      if (id === reqIdRef.current) inFlightRef.current = false;
+    }
+  }, [loadedSymbol]);
+
+  useAutoRefresh(!!loadedSymbol, refreshWalls);
 
   useEffect(() => {
     const el = barRef.current;
@@ -489,26 +594,18 @@ export default function Home() {
                   name="Call Wall"
                   value={show(data.callWall)}
                   valueClass="text-[#5BD75B]"
-                  meta={
-                    <>
-                      <span>OI <b>{fmtInt(data.callWallOI)}</b></span>
-                      <span>All exp</span>
-                    </>
-                  }
+                  meta={<span>All exp</span>}
                   pct={pctFromSpot(data.callWall, data.spot)}
+                  tag={<MovedTag history={history} wallKey="callWall" />}
                   pctClass="text-[#5BD75B]"
                 />
                 <Tile
                   name="ST Call Wall"
                   value={show(data.shortCallWall)}
                   valueClass="text-[#5BD75B]"
-                  meta={
-                    <>
-                      <span>OI <b>{fmtInt(data.shortCallWallOI)}</b></span>
-                      <span>Exp {shortExp}</span>
-                    </>
-                  }
+                  meta={<span>Exp {shortExp}</span>}
                   pct={pctFromSpot(data.shortCallWall, data.spot)}
+                  tag={<MovedTag history={history} wallKey="shortCallWall" />}
                   pctClass="text-[#5BD75B]"
                 />
               </Column>
@@ -518,26 +615,18 @@ export default function Home() {
                   name="Put Wall"
                   value={show(data.putWall)}
                   valueClass="text-[#EF4444]"
-                  meta={
-                    <>
-                      <span>OI <b>{fmtInt(data.putWallOI)}</b></span>
-                      <span>All exp</span>
-                    </>
-                  }
+                  meta={<span>All exp</span>}
                   pct={pctFromSpot(data.putWall, data.spot)}
+                  tag={<MovedTag history={history} wallKey="putWall" />}
                   pctClass="text-[#EF4444]"
                 />
                 <Tile
                   name="ST Put Wall"
                   value={show(data.shortPutWall)}
                   valueClass="text-[#EF4444]"
-                  meta={
-                    <>
-                      <span>OI <b>{fmtInt(data.shortPutWallOI)}</b></span>
-                      <span>Exp {shortExp}</span>
-                    </>
-                  }
+                  meta={<span>Exp {shortExp}</span>}
                   pct={pctFromSpot(data.shortPutWall, data.spot)}
+                  tag={<MovedTag history={history} wallKey="shortPutWall" />}
                   pctClass="text-[#EF4444]"
                 />
               </Column>
@@ -553,9 +642,10 @@ export default function Home() {
                     </span>
                   }
                   pct={pctFromSpot(data.odteWall, data.spot)}
+                  tag={<MovedTag history={history} wallKey="gammaLevel" />}
                 />
-                <Tile name="Max Pain" value={show(data.maxPain)} meta={<span>Exp {shortExp}</span>} pct={pctFromSpot(data.maxPain, data.spot)} />
-                <Tile name="HVL" value={show(data.hvl)} meta={<span>Highest total OI</span>} pct={pctFromSpot(data.hvl, data.spot)} />
+                <Tile name="Max Pain" value={show(data.maxPain)} meta={<span>Exp {shortExp}</span>} pct={pctFromSpot(data.maxPain, data.spot)} tag={<MovedTag history={history} wallKey="maxPain" />} />
+                <Tile name="HVL" value={show(data.hvl)} meta={<span>Highest total OI</span>} pct={pctFromSpot(data.hvl, data.spot)} tag={<MovedTag history={history} wallKey="hvl" />} />
               </Column>
             </div>
 
@@ -591,6 +681,9 @@ export default function Home() {
                 </div>
               </div>
             </section>
+
+            {/* Wall changes today */}
+            <WallChangesLog history={history} symbol={data.symbol} />
           </>
         )}
       </main>

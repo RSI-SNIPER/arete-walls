@@ -15,7 +15,7 @@ import {
 import { fetchUwBundleInputs } from "./unusualwhales";
 
 const MIN_GAMMA_COVERAGE = 0.5; // use gamma only if >=50% of open interest has a gamma value
-export const CACHE_TTL_MS = 60_000;
+export const CACHE_TTL_MS = 15_000; // in-memory TTL per symbol (was 60s)
 export const MAX_CHAIN_EXPIRATIONS = 8;
 
 // A trimmed-down contract: only what the walls math and the chain table need.
@@ -421,7 +421,7 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
 
 const bundleCache = makeTtlCache<WallsBundle>(CACHE_TTL_MS, 24);
 
-// One cached bundle per symbol (60s). Both routes call this.
+// One cached bundle per symbol (15s). Both routes call this.
 export function getWallsBundle(symbol: string) {
   return bundleCache(symbol, () => computeBundle(symbol));
 }

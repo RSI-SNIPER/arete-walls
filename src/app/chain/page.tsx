@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { GateScreen, HelmetLogo, LockIcon, SearchIcon, fmtAsOfET, useGate } from "@/components/shared";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 
 const NA = "\u2014";
 
@@ -67,26 +68,61 @@ export default function ChainPage() {
   const [error, setError] = useState("");
   const startedRef = useRef(false);
 
+  // Request ids: a new search / expiration click starts a new id, so a slow older response
+  // (manual or background) can't overwrite the newer one.
+  const reqIdRef = useRef(0);
+  const inFlightRef = useRef(false);
+
   const load = useCallback(async (sym: string, exp?: string) => {
     const s = sym.trim().toUpperCase();
     if (!s) return;
+    const id = ++reqIdRef.current;
+    inFlightRef.current = true;
     setLoading(true);
     setError("");
     try {
-      // cache: "no-store" keeps the browser from reusing old responses; Vercel's CDN still shares results for ~60s.
+      // cache: "no-store" keeps the browser from reusing old responses; Vercel's CDN still shares results for ~15s.
       const url = `/api/chain?symbol=${encodeURIComponent(s)}&n=11${exp ? `&exp=${encodeURIComponent(exp)}` : ""}`;
       const res = await fetch(url, { cache: "no-store" });
       const json = await res.json();
+      if (id !== reqIdRef.current) return;
       if (!res.ok) throw new Error(json.error || "Failed to fetch");
       setData(json);
       setSymbol(json.symbol || s);
     } catch (err: any) {
+      if (id !== reqIdRef.current) return;
       setError(err.message);
       setData(null);
     } finally {
-      setLoading(false);
+      if (id === reqIdRef.current) {
+        inFlightRef.current = false;
+        setLoading(false);
+      }
     }
   }, []);
+
+  // Background refresh of the symbol + expiration currently shown: no loading state / dimming,
+  // and on error the last good table stays on screen.
+  const shownSymbol: string = data?.symbol || "";
+  const shownExp: string = data?.exp || "";
+  const refreshChain = useCallback(async () => {
+    if (!shownSymbol || inFlightRef.current) return;
+    const id = reqIdRef.current;
+    inFlightRef.current = true;
+    try {
+      const url = `/api/chain?symbol=${encodeURIComponent(shownSymbol)}&n=11${shownExp ? `&exp=${encodeURIComponent(shownExp)}` : ""}`;
+      const res = await fetch(url, { cache: "no-store" });
+      const json = await res.json();
+      if (id !== reqIdRef.current || !res.ok || json.error) return;
+      setData(json);
+    } catch {
+      // keep showing the last good data
+    } finally {
+      if (id === reqIdRef.current) inFlightRef.current = false;
+    }
+  }, [shownSymbol, shownExp]);
+
+  useAutoRefresh(!!shownSymbol, refreshChain);
 
   // /chain?symbol=QQQ (e.g. a link from the Walls page) loads right after unlock
   useEffect(() => {

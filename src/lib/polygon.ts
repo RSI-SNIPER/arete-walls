@@ -111,8 +111,8 @@ export function makeTtlCache<T>(ttlMs: number, maxEntries = 24) {
   };
 }
 
-// Shared response headers: CDN (Vercel) keeps results 60s, serves stale up to 120s more while it refreshes.
+// Shared response headers: CDN (Vercel) keeps results 15s, serves stale up to 30s more while it refreshes.
 export const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
+  "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
 };
 export const NO_CACHE_HEADERS = { "Cache-Control": "no-store" };
