@@ -9,7 +9,11 @@ import {
   fmtStrike,
   logRows,
   movedInfo,
+  loadLastSymbol,
+  loadTodayHistory,
+  readAnyHistory,
   recordReading,
+  saveLastSymbol,
   wallsFromPayload,
   type WallHistory,
   type WallKey,
@@ -356,7 +360,7 @@ export default function Home() {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recordWalls = (json: any) => {
-    const sym = String(json?.symbol || "").toUpperCase();
+    const sym = String(json?.symbol || "").trim().toUpperCase();
     const { values, exp } = wallsFromPayload(json);
     setHistory(recordReading(sym, String(json?.asOf || ""), values, exp));
   };
@@ -381,6 +385,7 @@ export default function Home() {
       if (!res.ok) throw new Error(json.error || "Failed to fetch");
       setData(json);
       recordWalls(json);
+      saveLastSymbol(String(json.symbol || sym));
     } catch (err: any) {
       if (id !== reqIdRef.current) return;
       setError(err.message);
@@ -414,6 +419,43 @@ export default function Home() {
   }, [loadedSymbol]);
 
   useAutoRefresh(!!loadedSymbol, refreshWalls);
+
+  // Another tab recorded a change for this ticker: show it here too.
+  useEffect(() => {
+    if (!loadedSymbol) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key && e.key.startsWith(`arete-wall-history:${loadedSymbol}`)) {
+        setHistory(loadTodayHistory(loadedSymbol) ?? readAnyHistory(loadedSymbol));
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [loadedSymbol]);
+
+  // After a reload / return visit: reload the last ticker automatically (no need to press
+  // Look Up again). Its stored anchor + log come back from localStorage with the response.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (!unlocked || restoredRef.current) return;
+    restoredRef.current = true;
+    const last = loadLastSymbol();
+    if (!last) return;
+    const id = ++reqIdRef.current;
+    inFlightRef.current = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/walls?symbol=${encodeURIComponent(last)}`, { cache: "no-store" });
+        const json = await res.json();
+        if (id !== reqIdRef.current || !res.ok || json.error) return;
+        setData(json);
+        recordWalls(json);
+      } catch {
+        // keep whatever is on screen
+      } finally {
+        if (id === reqIdRef.current) inFlightRef.current = false;
+      }
+    })();
+  }, [unlocked]);
 
   useEffect(() => {
     const el = barRef.current;

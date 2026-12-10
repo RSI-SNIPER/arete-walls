@@ -28,7 +28,8 @@ export type WallHistory = {
   v: 1;
   symbol: string;
   date: string; // ET trading date YYYY-MM-DD
-  open: Partial<Record<WallKey, number>>; // first reading of the day, per wall
+  anchored?: boolean; // true once the 9:30 AM ET anchor has been taken
+  open: Partial<Record<WallKey, number>>; // anchor = first reading at/after 9:30 AM ET
   openAt: Partial<Record<WallKey, string>>;
   openExp: Partial<Record<WallKey, string>>;
   last: Partial<Record<WallKey, number>>; // latest value seen
@@ -93,98 +94,200 @@ export function wallsFromPayload(p: any): { values: Partial<Record<WallKey, numb
   return { values, exp };
 }
 
-const storageKey = (symbol: string, date: string) => `${PREFIX}${symbol}:${date}`;
+// ---------------------------------------------------------------------------
+// Storage: ONE localStorage item per ticker holding the current ET day's record.
+// The anchor ("baseline") is the first reading taken at or after 9:30 AM ET on that
+// trading day. Before 9:30 no anchor is set; it is set by the first reading at/after 9:30
+// (e.g. a 15s auto-refresh). A record from an earlier ET date is replaced once a new
+// at/after-9:30 reading arrives. Tags and the log compare against the anchor.
+// ---------------------------------------------------------------------------
 
-export function readHistory(symbol: string, date: string): WallHistory | null {
+export const ANCHOR_MINUTES_ET = 9 * 60 + 30; // 9:30 AM ET market open
+const OLD_PREFIX = "arete-wall-history:"; // earlier per-day keys (migrated on read)
+const LAST_SYMBOL_KEY = "arete-walls-last-symbol";
+
+export function etMinutesOf(iso: string | number | Date): number {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return -1;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const get = (t: string) => parseInt(parts.find((p) => p.type === t)?.value || "0", 10);
+  return get("hour") * 60 + get("minute");
+}
+
+const dayKey = (symbol: string) => `${PREFIX}${symbol}`;
+const normSymbol = (s: string) => String(s || "").trim().toUpperCase();
+
+// Returns { history, storedDate } where storedDate is the ET date of whatever is stored.
+function readStored(symbol: string): { h: WallHistory | null; storedDate: string } {
   try {
-    const raw = localStorage.getItem(storageKey(symbol, date));
-    if (!raw) return null;
+    let raw = localStorage.getItem(dayKey(symbol));
+    if (!raw) {
+      // migrate the newest old-format key (arete-wall-history:SYM:YYYY-MM-DD), if any
+      let bestKey = "";
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(`${OLD_PREFIX}${symbol}:`) && k > bestKey) bestKey = k;
+      }
+      if (bestKey) raw = localStorage.getItem(bestKey);
+    }
+    if (!raw) return { h: null, storedDate: "" };
     const h = JSON.parse(raw) as WallHistory;
-    if (!h || h.v !== 1 || h.symbol !== symbol || h.date !== date) return null;
+    if (!h || typeof h !== "object" || normSymbol(h.symbol) !== symbol) return { h: null, storedDate: "" };
+    h.v = 1;
+    h.symbol = symbol;
     h.open ||= {};
     h.openAt ||= {};
     h.openExp ||= {};
     h.last ||= {};
     h.lastExp ||= {};
     h.changes ||= [];
-    return h;
+    if (h.anchored === undefined) h.anchored = Object.keys(h.open).length > 0; // old records were anchored
+    return { h, storedDate: h.date || "" };
   } catch {
-    return null;
+    return { h: null, storedDate: "" };
   }
 }
 
-function pruneOldDays(symbol: string, keepDate: string) {
+function writeStored(symbol: string, h: WallHistory) {
   try {
+    localStorage.setItem(dayKey(symbol), JSON.stringify(h));
+    // drop old-format per-day keys for this ticker
     const drop: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith(PREFIX + symbol + ":") && k !== storageKey(symbol, keepDate)) drop.push(k);
+      if (k && k.startsWith(`${OLD_PREFIX}${symbol}:`)) drop.push(k);
     }
     drop.forEach((k) => localStorage.removeItem(k));
   } catch {
-    // ignore
+    // storage full / blocked: in-memory history is still returned
   }
 }
 
-// Record one reading (from /api/walls). Returns the updated history.
-export function recordReading(symbol: string, asOf: string, values: Partial<Record<WallKey, number>>, exp: string): WallHistory | null {
-  const date = etDateOf(asOf || Date.now());
-  if (!symbol || !date) return null;
-  const at = asOf && !isNaN(new Date(asOf).getTime()) ? new Date(asOf).toISOString() : new Date().toISOString();
+const emptyHistory = (symbol: string, date: string): WallHistory => ({
+  v: 1,
+  symbol,
+  date,
+  anchored: false,
+  open: {},
+  openAt: {},
+  openExp: {},
+  last: {},
+  lastExp: {},
+  changes: [],
+});
 
-  const h: WallHistory = readHistory(symbol, date) || {
-    v: 1,
-    symbol,
-    date,
-    open: {},
-    openAt: {},
-    openExp: {},
-    last: {},
-    lastExp: {},
-    changes: [],
-  };
+// Today's stored history for a ticker (null if nothing stored for today).
+export function loadTodayHistory(symbolRaw: string, nowIso?: string): WallHistory | null {
+  const symbol = normSymbol(symbolRaw);
+  const today = etDateOf(nowIso || Date.now());
+  const { h, storedDate } = readStored(symbol);
+  return h && storedDate === today ? h : null;
+}
 
+// Record one reading (from /api/walls). `nowIso` is for tests only.
+export function recordReading(
+  symbolRaw: string,
+  asOf: string,
+  values: Partial<Record<WallKey, number>>,
+  exp: string,
+  nowIso?: string
+): WallHistory | null {
+  const symbol = normSymbol(symbolRaw);
+  const now = nowIso || new Date().toISOString();
+  const today = etDateOf(now); // ET calendar date right now (not the data timestamp)
+  if (!symbol || !today) return null;
+  const asOfOk = asOf && !isNaN(new Date(asOf).getTime());
+  const at = asOfOk ? new Date(asOf).toISOString() : new Date(now).toISOString();
+  const afterOpen = etMinutesOf(now) >= ANCHOR_MINUTES_ET;
+
+  const { h: stored, storedDate } = readStored(symbol);
+
+  // Weekend / market holiday: the data itself is from an earlier ET date -> leave storage alone.
+  if (asOfOk && etDateOf(at) < today) return stored;
+
+  let h: WallHistory;
+  if (stored && storedDate === today) {
+    h = stored;
+  } else if (stored && storedDate > today) {
+    return stored; // device clock behind: never overwrite a newer day's record
+  } else if (!afterOpen) {
+    // New ET date, before 9:30: keep the previous day's stored record untouched (no new anchor yet).
+    return stored;
+  } else {
+    h = emptyHistory(symbol, today); // new trading day, at/after 9:30: start fresh
+  }
+
+  const hadAnchor = !!h.anchored;
   for (const { key } of WALL_DEFS) {
     const v = values[key];
     if (v === undefined) continue;
-    if (h.open[key] === undefined) {
-      h.open[key] = v;
-      h.openAt[key] = at;
-      if (exp) h.openExp[key] = exp;
+
+    if (!hadAnchor) {
+      // Keep `last` current so changes can be tracked once the anchor exists,
+      // but no anchor and no log entries before 9:30.
+      if (afterOpen) {
+        h.open[key] = v;
+        h.openAt[key] = at;
+        if (exp) h.openExp[key] = exp;
+      }
       h.last[key] = v;
       if (exp) h.lastExp[key] = exp;
       continue;
     }
+
     const prev = h.last[key];
     if (prev !== undefined && prev !== v) {
-      h.changes.push({
-        key,
-        from: prev,
-        to: v,
-        at,
-        fromExp: h.lastExp[key],
-        toExp: exp || undefined,
-      });
-      if (h.changes.length > MAX_CHANGES) h.changes.splice(0, h.changes.length - MAX_CHANGES);
+      const dup = h.changes.some((c) => c.key === key && c.from === prev && c.to === v && c.at === at);
+      if (!dup) {
+        h.changes.push({ key, from: prev, to: v, at, fromExp: h.lastExp[key], toExp: exp || undefined });
+        if (h.changes.length > MAX_CHANGES) h.changes.splice(0, h.changes.length - MAX_CHANGES);
+      }
+    }
+    if (h.open[key] === undefined) {
+      // wall missing at anchor time: its first later value becomes its anchor
+      h.open[key] = v;
+      h.openAt[key] = at;
+      if (exp) h.openExp[key] = exp;
     }
     h.last[key] = v;
     if (exp) h.lastExp[key] = exp;
   }
+  if (!hadAnchor && afterOpen && Object.keys(h.open).length > 0) h.anchored = true;
 
-  try {
-    localStorage.setItem(storageKey(symbol, date), JSON.stringify(h));
-    pruneOldDays(symbol, date);
-  } catch {
-    // storage full / blocked: still return the in-memory history
-  }
+  writeStored(symbol, h);
   return h;
 }
 
+// Whatever is stored for a ticker, regardless of ET date (used to keep showing the last session).
+export function readAnyHistory(symbolRaw: string): WallHistory | null {
+  return readStored(normSymbol(symbolRaw)).h;
+}
+
+// Last ticker looked up on the Walls page, so a reload restores it.
+export function saveLastSymbol(symbol: string) {
+  try {
+    localStorage.setItem(LAST_SYMBOL_KEY, normSymbol(symbol));
+  } catch {
+    // ignore
+  }
+}
+export function loadLastSymbol(): string {
+  try {
+    return normSymbol(localStorage.getItem(LAST_SYMBOL_KEY) || "");
+  } catch {
+    return "";
+  }
+}
 export type MovedInfo = { open: number; movedAt: string; openAt: string };
 
 // Tag info if this wall differs from its first reading of the day.
 export function movedInfo(h: WallHistory | null, key: WallKey): MovedInfo | null {
-  if (!h) return null;
+  if (!h || h.anchored === false) return null;
   const open = h.open[key];
   const last = h.last[key];
   if (open === undefined || last === undefined || open === last) return null;
