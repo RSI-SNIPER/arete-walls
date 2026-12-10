@@ -28,8 +28,8 @@ export type WallHistory = {
   v: 1;
   symbol: string;
   date: string; // ET trading date YYYY-MM-DD
-  anchored?: boolean; // true once the 9:30 AM ET anchor has been taken
-  open: Partial<Record<WallKey, number>>; // anchor = first reading at/after 9:30 AM ET
+  anchored?: boolean; // true once the 7:00 AM ET anchor has been taken
+  open: Partial<Record<WallKey, number>>; // anchor = first reading at/after 7:00 AM ET
   openAt: Partial<Record<WallKey, string>>;
   openExp: Partial<Record<WallKey, string>>;
   last: Partial<Record<WallKey, number>>; // latest value seen
@@ -96,13 +96,13 @@ export function wallsFromPayload(p: any): { values: Partial<Record<WallKey, numb
 
 // ---------------------------------------------------------------------------
 // Storage: ONE localStorage item per ticker holding the current ET day's record.
-// The anchor ("baseline") is the first reading taken at or after 9:30 AM ET on that
-// trading day. Before 9:30 no anchor is set; it is set by the first reading at/after 9:30
+// The anchor ("baseline") is the first reading taken at or after 7:00 AM ET on that
+// trading day. Before 7:00 AM ET no anchor is set; it is set by the first reading at/after 7:00 AM ET
 // (e.g. a 15s auto-refresh). A record from an earlier ET date is replaced once a new
-// at/after-9:30 reading arrives. Tags and the log compare against the anchor.
+// at/after-7:00 AM ET reading arrives. Tags and the log compare against the anchor.
 // ---------------------------------------------------------------------------
 
-export const ANCHOR_MINUTES_ET = 9 * 60 + 30; // 9:30 AM ET market open
+export const ANCHOR_MINUTES_ET = 7 * 60; // 7:00 AM ET
 const OLD_PREFIX = "arete-wall-history:"; // earlier per-day keys (migrated on read)
 const LAST_SYMBOL_KEY = "arete-walls-last-symbol";
 
@@ -216,10 +216,10 @@ export function recordReading(
   } else if (stored && storedDate > today) {
     return stored; // device clock behind: never overwrite a newer day's record
   } else if (!afterOpen) {
-    // New ET date, before 9:30: keep the previous day's stored record untouched (no new anchor yet).
+    // New ET date, before 7:00 AM ET: keep the previous day's stored record untouched (no new anchor yet).
     return stored;
   } else {
-    h = emptyHistory(symbol, today); // new trading day, at/after 9:30: start fresh
+    h = emptyHistory(symbol, today); // new trading day, at/after 7:00 AM ET: start fresh
   }
 
   const hadAnchor = !!h.anchored;
@@ -229,7 +229,7 @@ export function recordReading(
 
     if (!hadAnchor) {
       // Keep `last` current so changes can be tracked once the anchor exists,
-      // but no anchor and no log entries before 9:30.
+      // but no anchor and no log entries before 7:00 AM ET.
       if (afterOpen) {
         h.open[key] = v;
         h.openAt[key] = at;
