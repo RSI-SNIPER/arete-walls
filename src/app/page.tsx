@@ -1,7 +1,309 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+
+const PASSWORD = "arete2026";
+const NA = "\u2014";
+const MINUS = "\u2212";
+
+function HelmetLogo({ className = "w-12 h-12" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 847 847" className={className} aria-label="Alpha Chasers logo" role="img">
+      <path
+        fill="#5BD75B"
+        fillRule="evenodd"
+        d="M60 0 H787 Q827 0 831 40 L847 285 L748 440 L820 745 L730 847 H117 L28 745 L98 440 L0 285 L16 40 Q20 0 60 0 Z M91 160 L345 275 L424 397 L500 275 L755 160 L680 340 L510 397 L520 847 L327 847 L336 397 L165 340 Z"
+      />
+    </svg>
+  );
+}
+
+function LockIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="text-[#71717a] shrink-0">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
+const isMissing = (v: unknown) => v === undefined || v === null || v === "N/A" || v === "";
+const num = (v: unknown): number | null => {
+  if (isMissing(v)) return null;
+  const n = typeof v === "number" ? v : parseFloat(String(v).replace(/[$,\u00B1]/g, ""));
+  return Number.isFinite(n) ? n : null;
+};
+const show = (v: unknown) => (isMissing(v) ? NA : String(v));
+const fmtInt = (v: unknown) => {
+  const n = num(v);
+  return n === null ? NA : n.toLocaleString("en-US");
+};
+const fmt2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtP = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+const moveMoney = (v: unknown) => {
+  const n = num(v);
+  return n === null ? NA : "\u00B1$" + n.toFixed(2);
+};
+const signed = (n: number, digits = 2) => (n > 0 ? "+" : n < 0 ? MINUS : "") + Math.abs(n).toFixed(digits);
+
+function pctFromSpot(strike: unknown, spot: unknown) {
+  const k = num(strike);
+  const s = num(spot);
+  if (k === null || s === null || s === 0) return NA;
+  return signed(((k - s) / s) * 100) + "%";
+}
+function dowOf(dateStr: string) {
+  return new Date(dateStr + "T00:00:00Z").getUTCDay();
+}
+function weekdayShort(dateStr: string) {
+  return new Date(dateStr + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+}
+// "2026-12-10" -> "12/10"
+function mmdd(dateStr: unknown) {
+  if (isMissing(dateStr) || typeof dateStr !== "string") return NA;
+  const d = new Date(dateStr + "T12:00:00Z");
+  if (isNaN(d.getTime())) return NA;
+  return String(d.getUTCMonth() + 1).padStart(2, "0") + "/" + String(d.getUTCDate()).padStart(2, "0");
+}
+// Week-range logic: Monday of the week containing weeklyExp -> weeklyExp
+function weekRangeLabel(e: unknown) {
+  if (isMissing(e) || typeof e !== "string") return "Week of " + NA;
+  const d = new Date(e + "T12:00:00Z");
+  if (isNaN(d.getTime())) return "Week of " + NA;
+  const m = new Date(d);
+  m.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  const f = (x: Date) => String(x.getUTCMonth() + 1).padStart(2, "0") + "/" + String(x.getUTCDate()).padStart(2, "0");
+  return "Week of " + f(m) + " to " + f(d);
+}
+
+/* ---------------- Range bar ---------------- */
+
+type BarLabel = {
+  key: string;
+  price: number;
+  name: string;
+  color: string;
+  row: "top" | "bottom";
+  kind: "tick" | "spot";
+  clamp: "left" | "right" | null;
+  x: number; // tick position, % of bar
+  lx: number; // label position, % of bar
+};
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+// Push labels apart horizontally so neighbours keep at least `gap` % between them.
+function spread(items: BarLabel[], gap: number) {
+  const s = [...items].sort((a, b) => a.x - b.x);
+  for (const it of s) it.lx = it.x;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 1; i < s.length; i++) {
+      const need = gap - (s[i].lx - s[i - 1].lx);
+      if (need > 0) {
+        s[i - 1].lx -= need / 2;
+        s[i].lx += need / 2;
+      }
+    }
+    for (const it of s) it.lx = clamp(it.lx, 4, 96);
+  }
+}
+
+function RangeBar({
+  width,
+  spot,
+  daily,
+  weekly,
+  putWall,
+  callWall,
+}: {
+  width: number;
+  spot: number | null;
+  daily: number | null;
+  weekly: number | null;
+  putWall: number | null;
+  callWall: number | null;
+}) {
+  if (spot === null) {
+    return <div className="mt-6 text-sm text-[#8b8b93]">Range bar unavailable (no spot price).</div>;
+  }
+
+  // Scale = weekly expected-move range around spot (fallback: daily, then +/-5%)
+  const half = weekly ?? daily ?? spot * 0.05;
+  const wLo = spot - half;
+  const wHi = spot + half;
+  const pad = half * 0.1;
+  const a = wLo - pad;
+  const b = wHi + pad;
+  const X = (p: number) => ((p - a) / (b - a)) * 100;
+
+  const labels: BarLabel[] = [];
+  const add = (key: string, price: number | null, name: string, color: string, row: "top" | "bottom", kind: "tick" | "spot" = "tick") => {
+    if (price === null) return;
+    let c: "left" | "right" | null = null;
+    let x = X(price);
+    if (price < wLo) {
+      c = "left";
+      x = 1.5;
+    } else if (price > wHi) {
+      c = "right";
+      x = 98.5;
+    }
+    labels.push({ key, price, name, color, row, kind, clamp: c, x, lx: x });
+  };
+
+  add("wl", wLo, "Weekly low", "#8fbf8f", "top");
+  add("wh", wHi, "Weekly high", "#8fbf8f", "top");
+  add("spot", spot, "Spot", "#ffffff", "top", "spot");
+  if (daily !== null) {
+    add("dl", spot - daily, "Daily low", "#8fbf8f", "bottom");
+    add("dh", spot + daily, "Daily high", "#8fbf8f", "bottom");
+  }
+  add("pw", putWall, "Put Wall", "#EF4444", "bottom");
+  add("cw", callWall, "Call Wall", "#5BD75B", "bottom");
+
+  // Minimum label spacing in % of bar width, based on measured width (px -> %)
+  const w = Math.max(width, 280);
+  const pctOf = (px: number) => (px / w) * 100;
+  spread(labels.filter((l) => l.row === "top" && l.kind !== "spot"), pctOf(92));
+  spread(labels.filter((l) => l.row === "bottom"), pctOf(84));
+  // Spot pill shares the top row: nudge it away from weekly-low/high labels if close
+  const spotL = labels.find((l) => l.kind === "spot");
+  if (spotL) {
+    spotL.lx = spotL.x;
+    for (let pass = 0; pass < 4; pass++) {
+      for (const o of labels) {
+        if (o.row !== "top" || o.kind === "spot") continue;
+        const need = pctOf(118) - Math.abs(spotL.lx - o.lx);
+        if (need > 0) spotL.lx += (spotL.lx >= o.lx ? 1 : -1) * need;
+      }
+    }
+    spotL.lx = clamp(spotL.lx, 6, 94);
+  }
+
+  const segL = X(wLo);
+  const segW = X(wHi) - X(wLo);
+  const dL = daily !== null ? X(spot - daily) : 0;
+  const dW = daily !== null ? X(spot + daily) - X(spot - daily) : 0;
+
+  return (
+    <div>
+      <div className="relative mt-5 h-[118px] sm:h-[124px]">
+        {/* track */}
+        <div className="absolute left-0 right-0 top-[50px] h-3 rounded-md bg-[#1a1a1e]" />
+        {/* weekly band */}
+        <div className="absolute top-[50px] h-3 rounded-md bg-[rgba(91,215,91,0.16)]" style={{ left: `${segL}%`, width: `${segW}%` }} />
+        {/* daily band */}
+        {daily !== null && (
+          <div className="absolute top-[50px] h-3 bg-[rgba(91,215,91,0.38)]" style={{ left: `${dL}%`, width: `${dW}%` }} />
+        )}
+
+        {labels.map((l) => {
+          const arrow = l.clamp === "left" ? "\u25C0 " : l.clamp === "right" ? "" : "";
+          const arrowR = l.clamp === "right" ? " \u25B6" : "";
+          if (l.kind === "spot") {
+            return (
+              <div key={l.key}>
+                <i className="absolute top-[32px] h-12 w-1 -translate-x-1/2 rounded-sm bg-white shadow-[0_0_0_3px_#101013]" style={{ left: `${l.x}%` }} />
+                <div
+                  className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-md bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#09090b]"
+                  style={{ left: `${l.lx}%` }}
+                >
+                  Spot {fmtP(l.price)}
+                </div>
+              </div>
+            );
+          }
+          const top = l.row === "top";
+          return (
+            <div key={l.key}>
+              <i
+                className="absolute top-[38px] h-9 w-[2px] -translate-x-1/2 rounded-sm"
+                style={{ left: `${l.x}%`, background: l.color }}
+              />
+              <div
+                className={`absolute -translate-x-1/2 whitespace-nowrap text-center text-[11px] sm:text-xs leading-tight text-[#a1a1aa] ${top ? "top-[2px]" : "top-[80px]"}`}
+                style={{ left: `${l.lx}%` }}
+              >
+                {arrow}
+                {l.name}
+                {arrowR}
+                <b className="block text-[15px] sm:text-[17px] font-bold tracking-[-0.01em]" style={{ color: l.color }}>
+                  {fmtP(l.price)}
+                </b>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[#a1a1aa]">
+        <span>
+          <i className="mr-[7px] inline-block h-2 w-[18px] rounded-sm bg-[rgba(91,215,91,0.38)] align-middle" />
+          Daily expected move {moveMoney(daily)}
+        </span>
+        <span>
+          <i className="mr-[7px] inline-block h-2 w-[18px] rounded-sm bg-[rgba(91,215,91,0.16)] align-middle" />
+          Weekly expected move {moveMoney(weekly)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Tiles / columns ---------------- */
+
+function Tile({
+  name,
+  value,
+  valueClass = "text-white",
+  meta,
+  pct,
+  pctClass = "text-[#a1a1aa]",
+}: {
+  name: string;
+  value: string;
+  valueClass?: string;
+  meta: React.ReactNode;
+  pct: string;
+  pctClass?: string;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-[#1a1a1e] px-5 sm:px-[22px] py-[13px] last:border-b-0">
+      <div className="min-w-0">
+        <div className="text-[15px] font-semibold text-[#e4e4e7]">{name}</div>
+        <div className="mt-[5px] flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-[#8b8b93]">{meta}</div>
+      </div>
+      <div>
+        <div className={`text-right text-[32px] sm:text-[36px] font-bold leading-none tracking-[-0.03em] ${valueClass}`}>{value}</div>
+        <div className={`mt-1.5 text-right text-[13px] font-semibold ${pctClass}`}>{pct}</div>
+      </div>
+    </div>
+  );
+}
+
+function Column({ title, color, children }: { title: string; color: string; children: React.ReactNode }) {
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+      <div
+        className="flex items-center gap-[10px] border-b border-[#1f1f23] px-5 sm:px-[22px] py-[15px] text-xs font-bold uppercase tracking-[0.16em]"
+        style={{ color }}
+      >
+        <i className="h-[14px] w-[3px] rounded-sm" style={{ background: color }} />
+        {title}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default function Home() {
   const [unlocked, setUnlocked] = useState(false);
@@ -9,18 +311,21 @@ export default function Home() {
   const [symbol, setSymbol] = useState("SPY");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [barW, setBarW] = useState(1100);
+  const barRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (localStorage.getItem("arete_unlocked") === "true") {
+    if (localStorage.getItem("arete-unlocked") === "true") {
       setUnlocked(true);
     }
   }, []);
 
-  const handleUnlock = () => {
-    if (password === "arete2026") {
-      localStorage.setItem("arete_unlocked", "true");
+  const handleUnlock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password === PASSWORD) {
       setUnlocked(true);
+      localStorage.setItem("arete-unlocked", "true");
       setError("");
     } else {
       setError("Wrong password");
@@ -28,190 +333,329 @@ export default function Home() {
   };
 
   const handleLock = () => {
-    localStorage.removeItem("arete_unlocked");
     setUnlocked(false);
+    localStorage.removeItem("arete-unlocked");
     setData(null);
   };
 
-  const lookup = async () => {
-    if (!symbol.trim()) return;
+  const fetchWalls = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const sym = symbol.trim().toUpperCase();
+    if (!sym || loading) return;
     setLoading(true);
     setError("");
-    setData(null);
+
     try {
-      const res = await fetch(`/api/walls?symbol=${symbol.trim().toUpperCase()}`);
+      const res = await fetch(`/api/walls?symbol=${encodeURIComponent(sym)}&t=${Date.now()}`, { cache: "no-store" });
       const json = await res.json();
-      if (json.error) {
-        setError(json.error);
-      } else {
-        setData(json);
-      }
-    } catch {
-      setError("Failed to fetch");
+      if (!res.ok) throw new Error(json.error || "Failed to fetch");
+      setData(json);
+    } catch (err: any) {
+      setError(err.message);
+      setData(null);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
+
+
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBarW(el.clientWidth || 1100));
+    ro.observe(el);
+    setBarW(el.clientWidth || 1100);
+    return () => ro.disconnect();
+  }, [data]);
 
   if (!unlocked) {
     return (
-      <div className="min-h-screen bg-[#0b0f19] flex items-center justify-center text-white">
-        <div className="w-full max-w-sm space-y-4 p-6">
-          <h1 className="text-2xl font-bold text-center">Arete Walls</h1>
+      <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center p-6">
+        <form onSubmit={handleUnlock} className="bg-[#111] p-8 rounded-2xl border border-zinc-800 w-full max-w-sm">
+          <div className="flex flex-col items-center mb-6">
+            <HelmetLogo className="w-20 h-20" />
+            <h1 className="text-3xl font-extrabold mt-3">Alpha Chasers</h1>
+            <div className="text-xs text-zinc-500 tracking-[0.25em] mt-1">OPTIONS WALL FINDER &bull; V3</div>
+          </div>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
             placeholder="Password"
-            className="w-full px-4 py-3 rounded-lg bg-[#1a1f2e] border border-gray-700 focus:outline-none focus:border-emerald-400"
+            className="w-full px-4 py-3 bg-[#0a0a0a] text-white rounded-xl border border-zinc-700 focus:outline-none focus:border-[#5BD75B]"
             autoFocus
           />
-          <button
-            onClick={handleUnlock}
-            className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 rounded-lg font-semibold"
-          >
+          {error && <p className="text-[#EF4444] text-sm mt-2">{error}</p>}
+          <button type="submit" className="w-full mt-4 bg-[#5BD75B] hover:bg-[#4cc44c] text-black py-3 rounded-xl font-bold">
             Unlock
           </button>
-          {error && <p className="text-red-400 text-sm text-center">{error}</p>}
-        </div>
+        </form>
       </div>
     );
   }
 
+  const spotN = num(data?.spot);
+  const prevN = num(data?.prevClose);
+  const callN = num(data?.callWall);
+  const putN = num(data?.putWall);
+  const dailyN = num(data?.dailyMove);
+  const weeklyN = num(data?.weeklyMove);
+
+  // Regime from total call/put walls vs spot
+  let regime = NA;
+  let regimeNote = "";
+  let regimeCls = "border-zinc-600 text-zinc-300 bg-transparent";
+  if (spotN !== null && callN !== null && spotN >= callN) {
+    regime = "Above call wall";
+    regimeNote = `Spot is at or above Call Wall ${show(data.callWall)}`;
+    regimeCls = "border-[rgba(91,215,91,0.45)] text-[#5BD75B] bg-[rgba(91,215,91,0.08)]";
+  } else if (spotN !== null && putN !== null && spotN <= putN) {
+    regime = "Below put wall";
+    regimeNote = `Spot is at or below Put Wall ${show(data.putWall)}`;
+    regimeCls = "border-[rgba(239,68,68,0.45)] text-[#EF4444] bg-[rgba(239,68,68,0.08)]";
+  } else if (spotN !== null && callN !== null && putN !== null && putN < spotN && spotN < callN) {
+    regime = `Inside range \u00B7 ${show(data.putWall)} \u2013 ${show(data.callWall)}`;
+    regimeNote = "Between Put Wall and Call Wall";
+    regimeCls = "border-[rgba(91,215,91,0.45)] text-[#5BD75B] bg-[rgba(91,215,91,0.08)]";
+  }
+
+  // Change vs previous close
+  let changeText = NA;
+  let changeCls = "text-[#a1a1aa]";
+  if (spotN !== null && prevN !== null && prevN !== 0) {
+    const d = spotN - prevN;
+    changeText = `${signed(d)} (${signed((d / prevN) * 100)}%)`;
+    changeCls = d > 0 ? "text-[#5BD75B]" : d < 0 ? "text-[#EF4444]" : "text-[#a1a1aa]";
+  }
+
+  const rangeText = (move: number | null) =>
+    spotN === null || move === null ? NA : `${fmt2(spotN - move)} \u2013 ${fmt2(spotN + move)}`;
+
+  const shortExp = mmdd(data?.shortestExp);
+  const mondayIsMonday = data?.mondayDate && data.mondayDate !== "N/A" && dowOf(data.mondayDate) === 1;
+  const monOpenLabel =
+    data?.mondayDate && data.mondayDate !== "N/A" && !mondayIsMonday
+      ? `${weekdayShort(data.mondayDate)} (${mmdd(data.mondayDate)}) Open`
+      : "Mon Open";
+  const monOpenDated =
+    monOpenLabel + (data?.mondayDate && data.mondayDate !== "N/A" && mondayIsMonday ? ` (${mmdd(data.mondayDate)})` : "");
+  const monOpenValue = isMissing(data?.mondayOpen) ? NA : "$" + data.mondayOpen;
+
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-white">
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded bg-emerald-500 flex items-center justify-center font-bold text-black">A</div>
-          <span className="font-semibold text-lg">Arete Walls</span>
+    <div className="min-h-screen bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
+      {/* Header */}
+      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[#1c1c20] px-4 sm:px-10 h-[68px]">
+        <div className="flex items-center gap-3 min-w-0">
+          <HelmetLogo className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0" />
+          <div className="min-w-0">
+            <div className="truncate text-xl sm:text-[22px] font-bold leading-none tracking-[-0.01em]">Alpha Chasers</div>
+            <div className="mt-[5px] whitespace-nowrap text-[9px] sm:text-[10.5px] font-medium tracking-[0.18em] sm:tracking-[0.24em] text-[#8b8b93]">
+              OPTIONS WALL FINDER &bull; V3
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-6 text-sm">
-          <Link href="/" className="text-emerald-400">Walls</Link>
-          <Link href="/chain" className="text-gray-400 hover:text-white">Chain</Link>
-        </div>
-        <button onClick={handleLock} className="text-sm text-gray-400 hover:text-white">Lock</button>
-      </div>
-
-      <div className="max-w-6xl mx-auto px-6 py-8">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold">Find Option Walls. Trade with Edge.</h1>
-          <p className="text-gray-400 mt-2">Identify high open interest walls shaping price action.</p>
-        </div>
-
-        <div className="flex gap-3 max-w-xl mx-auto mb-10">
-          <input
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-            onKeyDown={(e) => e.key === "Enter" && lookup()}
-            className="flex-1 px-4 py-3 rounded-lg bg-[#1a1f2e] border border-gray-700 focus:outline-none focus:border-emerald-400"
-            placeholder="SPY"
-          />
+        <Link href="/chain" className="whitespace-nowrap text-sm text-[#d4d4d8] font-medium hover:text-[#5BD75B]">
+          Walls Chain
+        </Link>
+        <div className="flex justify-end">
           <button
-            onClick={lookup}
-            disabled={loading}
-            className="px-6 py-3 bg-emerald-500 hover:bg-emerald-600 rounded-lg font-semibold disabled:opacity-50"
+            onClick={handleLock}
+            className="flex items-center gap-[7px] rounded-[9px] border border-[#2e2e33] px-3 py-[7px] text-[13px] font-medium text-[#e4e4e7] hover:border-zinc-400"
           >
-            {loading ? "Loading..." : "Look Up →"}
+            <LockIcon className="w-[13px] h-[13px]" />
+            Lock
           </button>
         </div>
+      </header>
 
-        {error && <p className="text-center text-red-400 mb-6">{error}</p>}
+      <main className="mx-auto w-full max-w-[1240px] px-4 sm:px-6 pt-5 pb-8">
+        {/* Search */}
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <form onSubmit={fetchWalls} className="w-full sm:w-[380px]">
+            <div className="flex items-center gap-[10px] rounded-[11px] border border-[#27272b] bg-[#111114] p-[5px] pl-[14px] focus-within:border-zinc-500">
+              <SearchIcon />
+              <input
+                type="text"
+                value={symbol}
+                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                placeholder="Enter symbol (e.g. SPY)"
+                className="min-w-0 flex-1 bg-transparent text-base font-semibold text-white outline-none placeholder:text-zinc-600"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="whitespace-nowrap rounded-lg bg-[#5BD75B] px-5 py-[10px] text-sm font-bold text-[#04140a] hover:bg-[#4cc44c] disabled:opacity-60"
+              >
+                {loading ? "Loading..." : "Look Up"}
+              </button>
+            </div>
+          </form>
+          {data && (
+            <div className="hidden sm:block text-[13px] text-[#8b8b93]">
+              Walls / <b className="font-semibold text-[#e4e4e7]">{data.symbol}</b>
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <div className="mb-4 rounded-xl border border-[#EF4444]/60 bg-red-950/40 p-4 text-center text-red-300">{error}</div>
+        )}
 
         {data && (
           <>
-            <div className="grid grid-cols-3 gap-4 mb-6 text-center">
-              <div>
-                <div className="text-xs text-gray-400">UNDERLYING</div>
-                <div className="text-2xl font-bold">{data.symbol}</div>
+            {/* Hero */}
+            <div className="mb-4 rounded-2xl border border-[#1f1f23] bg-[#101013] px-5 sm:px-8 pt-5 pb-4">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-[auto_1px_1fr] md:gap-8 md:items-center">
+                <div>
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">{data.symbol} &middot; Spot</div>
+                  <div className="mt-2 text-[52px] sm:text-[62px] font-bold leading-none tracking-[-0.035em]">{show(data.spot)}</div>
+                  <div className={`mt-[10px] text-[15px] ${changeCls}`}>
+                    {changeText} <span className="text-[#8b8b93]">vs prev close {show(data.prevClose)}</span>
+                  </div>
+                </div>
+                <div className="hidden md:block w-px self-stretch bg-[#232327]" />
+                <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-7">
+                  <div>
+                    <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Regime</div>
+                    <div>
+                      <span className={`mt-2 inline-flex items-center rounded-full border px-[13px] py-[5px] text-[15px] font-semibold ${regimeCls}`}>
+                        {regime}
+                      </span>
+                    </div>
+                    {regimeNote && <div className="mt-[5px] text-[12.5px] text-[#8b8b93]">{regimeNote}</div>}
+                  </div>
+                  <div>
+                    <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Prev Close</div>
+                    <div className="mt-2 text-[26px] sm:text-[28px] font-bold tracking-[-0.02em]">{show(data.prevClose)}</div>
+                    <div className="mt-[5px] text-[12.5px] text-[#8b8b93]">4:00 PM ET</div>
+                  </div>
+                  <div>
+                    <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">{monOpenDated}</div>
+                    <div className="mt-2 text-[26px] sm:text-[28px] font-bold tracking-[-0.02em]">
+                      {isMissing(data.mondayOpen) ? NA : data.mondayOpen}
+                    </div>
+                    <div className="mt-[5px] text-[12.5px] text-[#8b8b93]">{weekRangeLabel(data.weeklyExp)}</div>
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="text-xs text-gray-400">SPOT</div>
-                <div className="text-2xl font-bold">{data.spot}</div>
-              </div>
-              <div>
-                <div className="text-xs text-gray-400">REGIME</div>
-                <div className="text-sm font-semibold text-emerald-400">INSIDE RANGE</div>
+
+              <div ref={barRef}>
+                <RangeBar width={barW} spot={spotN} daily={dailyN} weekly={weeklyN} putWall={putN} callWall={callN} />
               </div>
             </div>
 
-            {/* Four wall cards */}
-            <div className="grid grid-cols-4 gap-4 mb-6">
-              <div className="rounded-xl border border-cyan-500/40 bg-[#1a1f2e] p-4">
-                <div className="text-xs text-cyan-400">CALL WALL</div>
-                <div className="text-3xl font-bold mt-1">{data.callWall ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">{data.callWallOI?.toLocaleString() || "—"} OI</div>
-                <div className="text-xs text-gray-400">
-                  {data.callWallDistance != null ? `${data.callWallDistance}% from spot` : ""}
-                </div>
-                <div className="text-xs text-cyan-300">Resistance</div>
-              </div>
+            {/* Levels grid */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
+              <Column title="Resistance" color="#5BD75B">
+                <Tile
+                  name="Call Wall"
+                  value={show(data.callWall)}
+                  valueClass="text-[#5BD75B]"
+                  meta={
+                    <>
+                      <span>OI <b>{fmtInt(data.callWallOI)}</b></span>
+                      <span>All exp</span>
+                    </>
+                  }
+                  pct={pctFromSpot(data.callWall, data.spot)}
+                  pctClass="text-[#5BD75B]"
+                />
+                <Tile
+                  name="ST Call Wall"
+                  value={show(data.shortCallWall)}
+                  valueClass="text-[#5BD75B]"
+                  meta={
+                    <>
+                      <span>OI <b>{fmtInt(data.shortCallWallOI)}</b></span>
+                      <span>Exp {shortExp}</span>
+                    </>
+                  }
+                  pct={pctFromSpot(data.shortCallWall, data.spot)}
+                  pctClass="text-[#5BD75B]"
+                />
+              </Column>
 
-              <div className="rounded-xl border border-orange-500/40 bg-[#1a1f2e] p-4">
-                <div className="text-xs text-orange-400">ST CALL WALL</div>
-                <div className="text-3xl font-bold mt-1">{data.stCallWall ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">{data.stCallWallOI?.toLocaleString() || "—"} OI</div>
-                <div className="text-xs text-orange-300">Near resistance</div>
-              </div>
+              <Column title="Support" color="#EF4444">
+                <Tile
+                  name="Put Wall"
+                  value={show(data.putWall)}
+                  valueClass="text-[#EF4444]"
+                  meta={
+                    <>
+                      <span>OI <b>{fmtInt(data.putWallOI)}</b></span>
+                      <span>All exp</span>
+                    </>
+                  }
+                  pct={pctFromSpot(data.putWall, data.spot)}
+                  pctClass="text-[#EF4444]"
+                />
+                <Tile
+                  name="ST Put Wall"
+                  value={show(data.shortPutWall)}
+                  valueClass="text-[#EF4444]"
+                  meta={
+                    <>
+                      <span>OI <b>{fmtInt(data.shortPutWallOI)}</b></span>
+                      <span>Exp {shortExp}</span>
+                    </>
+                  }
+                  pct={pctFromSpot(data.shortPutWall, data.spot)}
+                  pctClass="text-[#EF4444]"
+                />
+              </Column>
 
-              <div className="rounded-xl border border-orange-500/40 bg-[#1a1f2e] p-4">
-                <div className="text-xs text-orange-400">ST PUT WALL</div>
-                <div className="text-3xl font-bold mt-1">{data.stPutWall ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">{data.stPutWallOI?.toLocaleString() || "—"} OI</div>
-                <div className="text-xs text-orange-300">Near support</div>
-              </div>
-
-              <div className="rounded-xl border border-red-500/40 bg-[#1a1f2e] p-4">
-                <div className="text-xs text-red-400">PUT WALL</div>
-                <div className="text-3xl font-bold mt-1">{data.putWall ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">{data.putWallOI?.toLocaleString() || "—"} OI</div>
-                <div className="text-xs text-gray-400">
-                  {data.putWallDistance != null ? `${data.putWallDistance}% from spot` : ""}
-                </div>
-                <div className="text-xs text-red-300">Support</div>
-              </div>
+              <Column title="Magnets & Pivots" color="#a78bfa">
+                <Tile
+                  name="Gamma Level"
+                  value={show(data.odteWall)}
+                  meta={
+                    <span>
+                      Exp {shortExp}
+                      {data.odteIsToday ? " (today)" : ""}
+                    </span>
+                  }
+                  pct={pctFromSpot(data.odteWall, data.spot)}
+                />
+                <Tile name="Max Pain" value={show(data.maxPain)} meta={<span>Exp {shortExp}</span>} pct={pctFromSpot(data.maxPain, data.spot)} />
+                <Tile name="HVL" value={show(data.hvl)} meta={<span>Highest total OI</span>} pct={pctFromSpot(data.hvl, data.spot)} />
+              </Column>
             </div>
 
-            {/* Gamma + HVL */}
-            <div className="grid grid-cols-2 gap-4 mb-6">
-              <div className="rounded-xl border border-purple-500/40 bg-[#1a1f2e] p-4">
-                <div className="text-xs text-purple-400">GAMMA LEVEL</div>
-                <div className="text-2xl font-bold mt-1">{data.gammaLevel ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">{data.gammaOI?.toLocaleString() || "—"} OI</div>
+            {/* Expected range */}
+            <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+              <div className="flex items-center gap-[10px] border-b border-[#1f1f23] px-5 sm:px-[22px] py-[15px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
+                <i className="h-[14px] w-[3px] rounded-sm bg-[#e4e4e7]" />
+                Expected Range
               </div>
-
-              <div className="rounded-xl border border-yellow-500/40 bg-[#1a1f2e] p-4">
-                <div className="text-xs text-yellow-400">HVL</div>
-                <div className="text-2xl font-bold text-yellow-300 mt-1">{data.hvl ?? "—"}</div>
-                <div className="text-xs text-gray-400 mt-1">
-                  {data.hvlVolume ? `${data.hvlVolume.toLocaleString()} vol` : "Highest volume strike"}
+              <div className="grid grid-cols-1 sm:grid-cols-3">
+                <div className="px-5 sm:px-[22px] py-4">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Daily Expected Move</div>
+                  <div className="mt-2 text-[32px] sm:text-[34px] font-bold leading-none tracking-[-0.03em]">{moveMoney(data.dailyMove)}</div>
+                  <div className="mt-[10px] text-[17px] font-semibold">
+                    <span className="mr-[10px] text-xs font-semibold uppercase tracking-[0.08em] text-[#8b8b93]">Range</span>
+                    {rangeText(dailyN)}
+                  </div>
+                </div>
+                <div className="border-t border-[#1a1a1e] px-5 sm:border-l sm:border-t-0 sm:px-[22px] py-4">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Weekly Expected Move</div>
+                  <div className="mt-2 text-[32px] sm:text-[34px] font-bold leading-none tracking-[-0.03em]">{moveMoney(data.weeklyMove)}</div>
+                  <div className="mt-[10px] text-[17px] font-semibold">
+                    <span className="mr-[10px] text-xs font-semibold uppercase tracking-[0.08em] text-[#8b8b93]">Range</span>
+                    {rangeText(weeklyN)}
+                  </div>
+                </div>
+                <div className="border-t border-[#1a1a1e] px-5 sm:border-l sm:border-t-0 sm:px-[22px] py-4">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Week</div>
+                  <div className="mt-3 text-[22px] sm:text-2xl font-bold leading-none tracking-[-0.01em]">{weekRangeLabel(data.weeklyExp)}</div>
+                  <div className="mt-[10px] text-sm text-[#a1a1aa]">
+                    {monOpenLabel} <b className="font-bold text-[#f4f4f5]">{monOpenValue}</b>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            {/* Bottom bar - Expected Move + Max Pain */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="rounded-xl border border-slate-600 bg-[#1a1f2e] p-4 text-center">
-                <div className="text-xs text-gray-400">DAILY EXPECTED MOVE</div>
-                <div className="text-2xl font-bold text-white mt-1">
-                  ±${data.expectedMoveDaily ?? "—"}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-600 bg-[#1a1f2e] p-4 text-center">
-                <div className="text-xs text-gray-400">WEEKLY EXPECTED MOVE</div>
-                <div className="text-2xl font-bold text-white mt-1">
-                  ±${data.expectedMoveWeekly ?? "—"}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-600 bg-[#1a1f2e] p-4 text-center">
-                <div className="text-xs text-gray-400">MAX PAIN</div>
-                <div className="text-2xl font-bold text-white mt-1">
-                  ${data.maxPain ?? "—"}
-                </div>
-              </div>
-            </div>
+            </section>
           </>
         )}
-      </div>
+      </main>
     </div>
   );
 }
