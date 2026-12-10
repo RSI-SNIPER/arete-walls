@@ -8,6 +8,8 @@ import {
   fmtETShort,
   fmtStrike,
   logRows,
+  netGexLogRows,
+  netGexMovedInfo,
   movedInfo,
   loadLastSymbol,
   loadTodayHistory,
@@ -16,6 +18,7 @@ import {
   saveLastSymbol,
   saveServerHistory,
   wallsFromPayload,
+  type NetGexKey,
   type WallHistory,
   type WallKey,
 } from "@/lib/wallHistory";
@@ -291,6 +294,83 @@ function MovedTag({ history, wallKey }: { history: WallHistory | null; wallKey: 
   );
 }
 
+function fmtGexMoney(v: unknown) {
+  const n = num(v);
+  if (n === null) return NA;
+  const a = Math.abs(n);
+  const sign = n > 0 ? "+" : n < 0 ? MINUS : "";
+  if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(1)}M`;
+  if (a >= 1e3) return `${sign}$${(a / 1e3).toFixed(0)}K`;
+  return `${sign}$${a.toFixed(0)}`;
+}
+
+function NetGexMovedTag({ history, levelKey }: { history: WallHistory | null; levelKey: NetGexKey }) {
+  const m = netGexMovedInfo(history, levelKey);
+  if (!m) return null;
+  return (
+    <span
+      className="inline-flex items-center whitespace-nowrap rounded-md border border-[#F5A524]/40 bg-[#F5A524]/10 px-[7px] py-[1px] text-[11px] font-medium text-[#F5A524]"
+      title={`First reading today at ${fmtETShort(m.openAt)} ET`}
+    >
+      was {fmtStrike(m.open)} at open &middot; moved {fmtETShort(m.movedAt)} ET
+    </span>
+  );
+}
+
+function RegimeLine({ total, scope }: { total: unknown; scope: string }) {
+  const n = num(total);
+  const pos = n !== null && n > 0;
+  const neg = n !== null && n < 0;
+  const cls = pos ? "text-[#5BD75B]" : neg ? "text-[#EF4444]" : "text-[#8b8b93]";
+  return (
+    <div className="border-t border-[#1a1a1e] px-5 sm:px-[22px] py-[10px] text-[12.5px]">
+      <span className={`font-semibold ${cls}`}>
+        {n === null ? "Gamma regime " + NA : `${pos ? "Positive" : neg ? "Negative" : "Neutral"} gamma, total ${fmtGexMoney(n)}`}
+      </span>
+      <span className="ml-2 text-[#71717a]">{scope}</span>
+    </div>
+  );
+}
+
+function NetGexChangesLog({ history, symbol }: { history: WallHistory | null; symbol: string }) {
+  const rows = netGexLogRows(history);
+  const ng = history?.netGex;
+  const openTimes = ng ? Object.values(ng.openAt).filter(Boolean).sort() : [];
+  const firstAt = openTimes[0] ? fmtETShort(openTimes[0] as string) : "";
+  return (
+    <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+      <div className="flex items-center justify-between gap-3 border-b border-[#1f1f23] px-5 sm:px-[22px] py-[12px]">
+        <div className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
+          <i className="h-[14px] w-[3px] rounded-sm bg-[#22d3ee]" />
+          Net GEX Changes Today
+        </div>
+        {firstAt && <span className="text-[11px] text-[#71717a]">First reading {firstAt} ET</span>}
+      </div>
+      {rows.length === 0 ? (
+        <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No Net GEX changes for {symbol} yet today.</div>
+      ) : (
+        <ul className="divide-y divide-[#1a1a1e]">
+          {rows.map((r, i) => (
+            <li key={`${r.key}-${r.at}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-5 sm:px-[22px] py-[9px] text-[13px]">
+              <span className="w-[72px] whitespace-nowrap text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
+              <span className="font-semibold text-[#e4e4e7]">
+                {r.label}
+                {r.rolled && <span className="ml-2 text-[11px] font-normal text-[#71717a]">expiration rolled</span>}
+              </span>
+              <span className="whitespace-nowrap">
+                <span className="text-[#8b8b93]">{fmtStrike(r.from)}</span>
+                <span className="mx-2 text-[#71717a]">&rarr;</span>
+                <b className="font-bold text-white">{fmtStrike(r.to)}</b>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /* ---------------- Tiles / columns ---------------- */
 
 function Tile({
@@ -301,6 +381,7 @@ function Tile({
   pct,
   pctClass = "text-[#a1a1aa]",
   tag,
+  note,
 }: {
   name: string;
   value: string;
@@ -309,6 +390,7 @@ function Tile({
   pct: string;
   pctClass?: string;
   tag?: React.ReactNode;
+  note?: string;
 }) {
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-[#1a1a1e] px-5 sm:px-[22px] py-[13px] last:border-b-0">
@@ -322,6 +404,7 @@ function Tile({
       <div>
         <div className={`text-right text-[32px] sm:text-[36px] font-bold leading-none tracking-[-0.03em] ${valueClass}`}>{value}</div>
         <div className={`mt-1.5 text-right text-[13px] font-semibold ${pctClass}`}>{pct}</div>
+        {note && <div className="mt-0.5 text-right text-[11.5px] text-[#71717a]">{note}</div>}
       </div>
     </div>
   );
@@ -699,6 +782,78 @@ export default function Home() {
                 <Tile name="HVL" value={show(data.hvl)} meta={<span>Highest total OI</span>} pct={pctFromSpot(data.hvl, data.spot)} tag={<MovedTag history={history} wallKey="hvl" />} />
               </Column>
             </div>
+
+            {/* Net GEX */}
+            <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+              <div className="flex items-center gap-[10px] border-b border-[#1f1f23] px-5 sm:px-[22px] py-[15px] text-xs font-bold uppercase tracking-[0.16em] text-[#22d3ee]">
+                <i className="h-[14px] w-[3px] rounded-sm bg-[#22d3ee]" />
+                Net GEX
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2">
+              <div>
+                <Tile
+                  name="Net GEX +"
+                  value={show(data.netGexPos)}
+                  valueClass="text-[#5BD75B]"
+                  meta={<span>All exp</span>}
+                  pct={pctFromSpot(data.netGexPos, data.spot)}
+                  tag={<NetGexMovedTag history={history} levelKey="netGexPos" />}
+                  pctClass="text-[#5BD75B]"
+                />
+                <Tile
+                  name="Net GEX −"
+                  value={show(data.netGexNeg)}
+                  valueClass="text-[#EF4444]"
+                  meta={<span>All exp</span>}
+                  pct={pctFromSpot(data.netGexNeg, data.spot)}
+                  tag={<NetGexMovedTag history={history} levelKey="netGexNeg" />}
+                  pctClass="text-[#EF4444]"
+                />
+                <Tile
+                  name="Gamma Flip"
+                  value={show(data.gammaFlip)}
+                  meta={<span>All exp</span>}
+                  pct={pctFromSpot(data.gammaFlip, data.spot)}
+                  tag={<NetGexMovedTag history={history} levelKey="gammaFlip" />}
+                  note={isMissing(data.gammaFlip) ? data.gammaFlipNote : ""}
+                />
+                <RegimeLine total={data.netGexTotal} scope="All exp" />
+              </div>
+
+              <div className="border-t border-[#1f1f23] lg:border-l lg:border-t-0">
+                <Tile
+                  name="Net GEX +"
+                  value={show(data.stNetGexPos)}
+                  valueClass="text-[#5BD75B]"
+                  meta={<span>Exp {shortExp}</span>}
+                  pct={pctFromSpot(data.stNetGexPos, data.spot)}
+                  tag={<NetGexMovedTag history={history} levelKey="stNetGexPos" />}
+                  pctClass="text-[#5BD75B]"
+                />
+                <Tile
+                  name="Net GEX −"
+                  value={show(data.stNetGexNeg)}
+                  valueClass="text-[#EF4444]"
+                  meta={<span>Exp {shortExp}</span>}
+                  pct={pctFromSpot(data.stNetGexNeg, data.spot)}
+                  tag={<NetGexMovedTag history={history} levelKey="stNetGexNeg" />}
+                  pctClass="text-[#EF4444]"
+                />
+                <Tile
+                  name="Gamma Flip"
+                  value={show(data.stGammaFlip)}
+                  meta={<span>Exp {shortExp}</span>}
+                  pct={pctFromSpot(data.stGammaFlip, data.spot)}
+                  tag={<NetGexMovedTag history={history} levelKey="stGammaFlip" />}
+                  note={isMissing(data.stGammaFlip) ? data.stGammaFlipNote : ""}
+                />
+                <RegimeLine total={data.stNetGexTotal} scope={`Exp ${shortExp}`} />
+              </div>
+              </div>
+            </section>
+
+            {/* Net GEX changes today (separate from the wall log) */}
+            <NetGexChangesLog history={history} symbol={data.symbol} />
 
             {/* Expected range */}
             <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">

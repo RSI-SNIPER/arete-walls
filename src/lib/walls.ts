@@ -13,6 +13,7 @@ import {
   nowET,
 } from "./polygon";
 import { fetchUwBundleInputs } from "./unusualwhales";
+import { netGexOf } from "./netgex";
 
 const MIN_GAMMA_COVERAGE = 0.5; // use gamma only if >=50% of open interest has a gamma value
 export const CACHE_TTL_MS = 15_000; // in-memory TTL per symbol (was 60s)
@@ -349,6 +350,11 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
 
   const maxPain = maxPainOf(shortContracts);
 
+  // Net GEX levels (added alongside the existing walls; those are unchanged)
+  const netAll = netGexOf(contracts, livePrice);
+  const netShort = netGexOf(shortContracts, livePrice);
+  const orNA = (v: number | null) => (v === null ? "N/A" : v);
+
   // Open interest at each wall strike (call OI for call walls, put OI for put walls),
   // over the same expirations used for that wall.
   const callWallOI = oiAt(contracts, total.callWall, "call");
@@ -383,6 +389,16 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
     shortCallWallOI: shortCallWallOI || "N/A",
     shortPutWallOI: shortPutWallOI || "N/A",
     weeklyExp: weeklyExp || "N/A",
+    netGexPos: orNA(netAll.pos),
+    netGexNeg: orNA(netAll.neg),
+    gammaFlip: orNA(netAll.flip),
+    gammaFlipNote: netAll.flipNote || "",
+    netGexTotal: netAll.total === null ? "N/A" : netAll.total,
+    stNetGexPos: orNA(netShort.pos),
+    stNetGexNeg: orNA(netShort.neg),
+    stGammaFlip: orNA(netShort.flip),
+    stGammaFlipNote: netShort.flipNote || "",
+    stNetGexTotal: netShort.total === null ? "N/A" : netShort.total,
     mondayOpen: mondayOpen ? mondayOpen.toFixed(2) : "N/A",
     mondayDate: mondayDate || "N/A",
   };

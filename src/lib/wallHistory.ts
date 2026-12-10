@@ -3,7 +3,13 @@
 // A new ET date = a new key, so it resets each day. Old days are pruned.
 // Upgrade path: a durable server-side store (e.g. Upstash Redis) so every member sees the same history.
 
-export type WallKey = "callWall" | "putWall" | "shortCallWall" | "shortPutWall" | "gammaLevel" | "hvl" | "maxPain";
+export type WallKey =
+  | "callWall" | "putWall" | "shortCallWall" | "shortPutWall" | "gammaLevel" | "hvl" | "maxPain";
+
+// Net GEX levels: tracked in their own sub-record (history.netGex) with their own log, never in the wall log.
+export type NetGexKey =
+  | "netGexPos" | "netGexNeg" | "gammaFlip" | "stNetGexPos" | "stNetGexNeg" | "stGammaFlip";
+export type LevelKey = WallKey | NetGexKey;
 
 export const WALL_DEFS: { key: WallKey; label: string }[] = [
   { key: "callWall", label: "Call Wall" },
@@ -14,6 +20,27 @@ export const WALL_DEFS: { key: WallKey; label: string }[] = [
   { key: "maxPain", label: "Max Pain" },
   { key: "hvl", label: "HVL" },
 ];
+
+export const NET_GEX_DEFS: { key: NetGexKey; label: string }[] = [
+  { key: "netGexPos", label: "Net GEX +" },
+  { key: "netGexNeg", label: "Net GEX −" },
+  { key: "gammaFlip", label: "Gamma Flip" },
+  { key: "stNetGexPos", label: "ST Net GEX +" },
+  { key: "stNetGexNeg", label: "ST Net GEX −" },
+  { key: "stGammaFlip", label: "ST Gamma Flip" },
+];
+
+// Same shape as the wall record's anchor/last/changes, kept as a separate field of the same record.
+export type NetGexTrack = {
+  anchored?: boolean;
+  open: Partial<Record<NetGexKey, number>>;
+  openAt: Partial<Record<NetGexKey, string>>;
+  openExp: Partial<Record<NetGexKey, string>>;
+  last: Partial<Record<NetGexKey, number>>;
+  lastExp: Partial<Record<NetGexKey, string>>;
+  changes: NetGexChange[];
+};
+export type NetGexChange = Omit<WallChange, "key"> & { key: NetGexKey };
 
 export type WallChange = {
   key: WallKey;
@@ -35,13 +62,17 @@ export type WallHistory = {
   last: Partial<Record<WallKey, number>>; // latest value seen
   lastExp: Partial<Record<WallKey, string>>;
   changes: WallChange[]; // oldest first
+  netGex?: NetGexTrack; // Net GEX +, Net GEX −, Gamma Flip (all exp + ST); absent in older records
 };
 
 const PREFIX = "arete-wall-history:";
 const MAX_CHANGES = 300;
 // Walls tied to the shortest expiration: when that expiration rolls (e.g. after 4pm ET),
 // a different strike is expected, so it's logged but not shown as "moved".
-const SHORT_DATED: WallKey[] = ["shortCallWall", "shortPutWall", "gammaLevel", "maxPain"];
+const SHORT_DATED: LevelKey[] = [
+  "shortCallWall", "shortPutWall", "gammaLevel", "maxPain",
+  "stNetGexPos", "stNetGexNeg", "stGammaFlip",
+];
 
 export function etDateOf(iso: string | number | Date): string {
   const d = new Date(iso);
@@ -75,9 +106,9 @@ const toNum = (v: unknown): number | null => {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function wallsFromPayload(p: any): { values: Partial<Record<WallKey, number>>; exp: string } {
-  const values: Partial<Record<WallKey, number>> = {};
-  const src: Record<WallKey, unknown> = {
+export function wallsFromPayload(p: any): { values: Partial<Record<LevelKey, number>>; exp: string } {
+  const values: Partial<Record<LevelKey, number>> = {};
+  const src: Record<LevelKey, unknown> = {
     callWall: p?.callWall,
     putWall: p?.putWall,
     shortCallWall: p?.shortCallWall,
@@ -85,8 +116,14 @@ export function wallsFromPayload(p: any): { values: Partial<Record<WallKey, numb
     gammaLevel: p?.odteWall,
     hvl: p?.hvl,
     maxPain: p?.maxPain,
+    netGexPos: p?.netGexPos,
+    netGexNeg: p?.netGexNeg,
+    gammaFlip: p?.gammaFlip,
+    stNetGexPos: p?.stNetGexPos,
+    stNetGexNeg: p?.stNetGexNeg,
+    stGammaFlip: p?.stGammaFlip,
   };
-  for (const k of Object.keys(src) as WallKey[]) {
+  for (const k of Object.keys(src) as LevelKey[]) {
     const n = toNum(src[k]);
     if (n !== null) values[k] = n;
   }
@@ -168,6 +205,27 @@ function writeStored(symbol: string, h: WallHistory) {
   }
 }
 
+// Minimal shape shared by the wall record and the Net GEX sub-record, so one routine applies the rules to both.
+type Track<K extends LevelKey> = {
+  anchored?: boolean;
+  open: Partial<Record<K, number>>;
+  openAt: Partial<Record<K, string>>;
+  openExp: Partial<Record<K, string>>;
+  last: Partial<Record<K, number>>;
+  lastExp: Partial<Record<K, string>>;
+  changes: (Omit<WallChange, "key"> & { key: K })[];
+};
+
+const emptyNetGex = (): NetGexTrack => ({
+  anchored: false,
+  open: {},
+  openAt: {},
+  openExp: {},
+  last: {},
+  lastExp: {},
+  changes: [],
+});
+
 const emptyHistory = (symbol: string, date: string): WallHistory => ({
   v: 1,
   symbol,
@@ -197,7 +255,7 @@ export function applyReading(
   stored: WallHistory | null,
   symbolRaw: string,
   asOf: string,
-  values: Partial<Record<WallKey, number>>,
+  values: Partial<Record<LevelKey, number>>,
   exp: string,
   nowIso: string
 ): { h: WallHistory | null; write: boolean } {
@@ -225,42 +283,60 @@ export function applyReading(
     h = emptyHistory(symbol, today); // new trading day, at/after 7:00 AM ET: start fresh
   }
 
+  // One pass of the anchor/log rules over a track (the wall record itself, or its netGex sub-record).
+  const step = <K extends LevelKey>(
+    t: Track<K>,
+    defs: { key: K }[],
+    hadAnchor: boolean
+  ) => {
+    for (const { key } of defs) {
+      const v = values[key];
+      if (v === undefined) continue;
+
+      if (!hadAnchor) {
+        // Keep `last` current so changes can be tracked once the anchor exists,
+        // but no anchor and no log entries before 7:00 AM ET.
+        if (afterOpen) {
+          t.open[key] = v;
+          t.openAt[key] = at;
+          if (exp) t.openExp[key] = exp;
+        }
+        t.last[key] = v;
+        if (exp) t.lastExp[key] = exp;
+        continue;
+      }
+
+      const prev = t.last[key];
+      if (prev !== undefined && prev !== v) {
+        const dup = t.changes.some((c) => c.key === key && c.from === prev && c.to === v && c.at === at);
+        if (!dup) {
+          t.changes.push({ key, from: prev, to: v, at, fromExp: t.lastExp[key], toExp: exp || undefined });
+          if (t.changes.length > MAX_CHANGES) t.changes.splice(0, t.changes.length - MAX_CHANGES);
+        }
+      }
+      if (t.open[key] === undefined) {
+        // level missing at anchor time: its first later value becomes its anchor
+        t.open[key] = v;
+        t.openAt[key] = at;
+        if (exp) t.openExp[key] = exp;
+      }
+      t.last[key] = v;
+      if (exp) t.lastExp[key] = exp;
+    }
+  };
+
   const hadAnchor = !!h.anchored;
-  for (const { key } of WALL_DEFS) {
-    const v = values[key];
-    if (v === undefined) continue;
-
-    if (!hadAnchor) {
-      // Keep `last` current so changes can be tracked once the anchor exists,
-      // but no anchor and no log entries before 7:00 AM ET.
-      if (afterOpen) {
-        h.open[key] = v;
-        h.openAt[key] = at;
-        if (exp) h.openExp[key] = exp;
-      }
-      h.last[key] = v;
-      if (exp) h.lastExp[key] = exp;
-      continue;
-    }
-
-    const prev = h.last[key];
-    if (prev !== undefined && prev !== v) {
-      const dup = h.changes.some((c) => c.key === key && c.from === prev && c.to === v && c.at === at);
-      if (!dup) {
-        h.changes.push({ key, from: prev, to: v, at, fromExp: h.lastExp[key], toExp: exp || undefined });
-        if (h.changes.length > MAX_CHANGES) h.changes.splice(0, h.changes.length - MAX_CHANGES);
-      }
-    }
-    if (h.open[key] === undefined) {
-      // wall missing at anchor time: its first later value becomes its anchor
-      h.open[key] = v;
-      h.openAt[key] = at;
-      if (exp) h.openExp[key] = exp;
-    }
-    h.last[key] = v;
-    if (exp) h.lastExp[key] = exp;
-  }
+  step(h as unknown as Track<WallKey>, WALL_DEFS, hadAnchor);
   if (!hadAnchor && afterOpen && Object.keys(h.open).length > 0) h.anchored = true;
+
+  // Net GEX sub-record: same rules and the same 7:00 AM anchor, separate log.
+  // (Older records have no netGex field: it is created on the first reading that carries Net GEX values.)
+  if (NET_GEX_DEFS.some(({ key }) => values[key] !== undefined)) {
+    const ng: NetGexTrack = (h.netGex ||= emptyNetGex());
+    const ngHad = !!ng.anchored;
+    step(ng as unknown as Track<NetGexKey>, NET_GEX_DEFS, ngHad);
+    if (!ngHad && afterOpen && Object.keys(ng.open).length > 0) ng.anchored = true;
+  }
   return { h, write: true };
 }
 
@@ -289,7 +365,7 @@ export function normalizeHistory(raw: unknown, symbolRaw: string): WallHistory |
 export function recordReading(
   symbolRaw: string,
   asOf: string,
-  values: Partial<Record<WallKey, number>>,
+  values: Partial<Record<LevelKey, number>>,
   exp: string,
   nowIso?: string
 ): WallHistory | null {
@@ -338,16 +414,27 @@ export type MovedInfo = { open: number; movedAt: string; openAt: string };
 // Tag info if this wall differs from its first reading of the day.
 export function movedInfo(h: WallHistory | null, key: WallKey): MovedInfo | null {
   if (!h || h.anchored === false) return null;
-  const open = h.open[key];
-  const last = h.last[key];
+  return tagFrom(h, key);
+}
+
+// Same tag rule for a Net GEX level, read from the separate netGex sub-record.
+export function netGexMovedInfo(h: WallHistory | null, key: NetGexKey): MovedInfo | null {
+  const ng = h?.netGex;
+  if (!ng || ng.anchored === false) return null;
+  return tagFrom(ng, key);
+}
+
+function tagFrom<K extends LevelKey>(t: Track<K>, key: K): MovedInfo | null {
+  const open = t.open[key];
+  const last = t.last[key];
   if (open === undefined || last === undefined || open === last) return null;
-  const mine = h.changes.filter((c) => c.key === key);
+  const mine = t.changes.filter((c) => c.key === key);
   const latest = mine[mine.length - 1];
   if (!latest) return null;
-  if (SHORT_DATED.includes(key) && h.openExp[key] && h.lastExp[key] && h.openExp[key] !== h.lastExp[key]) {
+  if (SHORT_DATED.includes(key) && t.openExp[key] && t.lastExp[key] && t.openExp[key] !== t.lastExp[key]) {
     return null; // expiration rolled; not a real move
   }
-  return { open, movedAt: latest.at, openAt: h.openAt[key] || "" };
+  return { open, movedAt: latest.at, openAt: t.openAt[key] || "" };
 }
 
 export type LogRow = WallChange & { label: string; rolled: boolean };
@@ -362,4 +449,20 @@ export function logRows(h: WallHistory | null): LogRow[] {
       rolled: SHORT_DATED.includes(c.key) && !!c.fromExp && !!c.toExp && c.fromExp !== c.toExp,
     }))
     .reverse(); // newest first
+}
+
+export type NetGexLogRow = NetGexChange & { label: string; rolled: boolean };
+
+// Rows for the separate "Net GEX Changes Today" log (newest first). Never mixed into the wall log.
+export function netGexLogRows(h: WallHistory | null): NetGexLogRow[] {
+  const ng = h?.netGex;
+  if (!ng) return [];
+  const labels = Object.fromEntries(NET_GEX_DEFS.map((d) => [d.key, d.label])) as Record<NetGexKey, string>;
+  return (ng.changes || [])
+    .map((c) => ({
+      ...c,
+      label: labels[c.key],
+      rolled: SHORT_DATED.includes(c.key) && !!c.fromExp && !!c.toExp && c.fromExp !== c.toExp,
+    }))
+    .reverse();
 }
