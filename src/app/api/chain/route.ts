@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { CACHE_HEADERS, HttpError, NO_CACHE_HEADERS } from "@/lib/polygon";
+import { historyForBundle } from "@/lib/serverHistory";
 import { basisFor, getWalls, getWallsBundle, gammaLevelOf, maxPainOf, type Slim } from "@/lib/walls";
 
 export const maxDuration = 30;
@@ -96,6 +97,9 @@ export async function GET(request: Request) {
       scope: isNearest ? "nearest" : "selected", // "ST" markers = nearest expiration, else the selected one
     };
 
+    // Shared wall history (anchor + change log), written right after the walls are computed.
+    const history = await historyForBundle(bundle);
+
     return NextResponse.json(
       {
         symbol,
@@ -109,6 +113,7 @@ export async function GET(request: Request) {
         strikeCount: rows.length,
         walls,
         rows,
+        ...(history ? { history, historySource: "server" } : {}),
       },
       { headers: CACHE_HEADERS }
     );

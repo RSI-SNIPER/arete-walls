@@ -14,6 +14,7 @@ import {
   readAnyHistory,
   recordReading,
   saveLastSymbol,
+  saveServerHistory,
   wallsFromPayload,
   type WallHistory,
   type WallKey,
@@ -361,6 +362,14 @@ export default function Home() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recordWalls = (json: any) => {
     const sym = String(json?.symbol || "").trim().toUpperCase();
+    // Shared server copy (Redis) when the API sent one; otherwise this browser's own localStorage history.
+    if (json?.history && json.historySource === "server") {
+      const serverH = saveServerHistory(sym, json.history as WallHistory);
+      if (serverH) {
+        setHistory(serverH);
+        return;
+      }
+    }
     const { values, exp } = wallsFromPayload(json);
     setHistory(recordReading(sym, String(json?.asOf || ""), values, exp));
   };

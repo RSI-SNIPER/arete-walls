@@ -189,35 +189,38 @@ export function loadTodayHistory(symbolRaw: string, nowIso?: string): WallHistor
   return h && storedDate === today ? h : null;
 }
 
-// Record one reading (from /api/walls). `nowIso` is for tests only.
-export function recordReading(
+// Pure core of the anchor/log logic (no storage). `stored` is the newest record we have for this
+// ticker (any ET date). Returns the record to show/keep and whether it should be written
+// (write=false: nothing changes, e.g. weekend data, pre-7:00 AM ET hold, or a newer stored day).
+// Used by both the browser (localStorage) and the server (Redis).
+export function applyReading(
+  stored: WallHistory | null,
   symbolRaw: string,
   asOf: string,
   values: Partial<Record<WallKey, number>>,
   exp: string,
-  nowIso?: string
-): WallHistory | null {
+  nowIso: string
+): { h: WallHistory | null; write: boolean } {
   const symbol = normSymbol(symbolRaw);
-  const now = nowIso || new Date().toISOString();
+  const now = nowIso;
   const today = etDateOf(now); // ET calendar date right now (not the data timestamp)
-  if (!symbol || !today) return null;
+  if (!symbol || !today) return { h: null, write: false };
+  const storedDate = stored?.date || "";
   const asOfOk = asOf && !isNaN(new Date(asOf).getTime());
   const at = asOfOk ? new Date(asOf).toISOString() : new Date(now).toISOString();
   const afterOpen = etMinutesOf(now) >= ANCHOR_MINUTES_ET;
 
-  const { h: stored, storedDate } = readStored(symbol);
-
   // Weekend / market holiday: the data itself is from an earlier ET date -> leave storage alone.
-  if (asOfOk && etDateOf(at) < today) return stored;
+  if (asOfOk && etDateOf(at) < today) return { h: stored, write: false };
 
   let h: WallHistory;
   if (stored && storedDate === today) {
-    h = stored;
+    h = JSON.parse(JSON.stringify(stored)) as WallHistory;
   } else if (stored && storedDate > today) {
-    return stored; // device clock behind: never overwrite a newer day's record
+    return { h: stored, write: false }; // clock behind: never overwrite a newer day's record
   } else if (!afterOpen) {
     // New ET date, before 7:00 AM ET: keep the previous day's stored record untouched (no new anchor yet).
-    return stored;
+    return { h: stored, write: false };
   } else {
     h = emptyHistory(symbol, today); // new trading day, at/after 7:00 AM ET: start fresh
   }
@@ -258,8 +261,55 @@ export function recordReading(
     if (exp) h.lastExp[key] = exp;
   }
   if (!hadAnchor && afterOpen && Object.keys(h.open).length > 0) h.anchored = true;
+  return { h, write: true };
+}
 
-  writeStored(symbol, h);
+// Fill defaults on a record that came from storage / the server.
+export function normalizeHistory(raw: unknown, symbolRaw: string): WallHistory | null {
+  try {
+    const h = raw as WallHistory;
+    const symbol = normSymbol(symbolRaw);
+    if (!h || typeof h !== "object" || normSymbol(h.symbol) !== symbol) return null;
+    h.v = 1;
+    h.symbol = symbol;
+    h.open ||= {};
+    h.openAt ||= {};
+    h.openExp ||= {};
+    h.last ||= {};
+    h.lastExp ||= {};
+    h.changes ||= [];
+    if (h.anchored === undefined) h.anchored = Object.keys(h.open).length > 0;
+    return h;
+  } catch {
+    return null;
+  }
+}
+
+// Record one reading (from /api/walls) into localStorage. `nowIso` is for tests only.
+export function recordReading(
+  symbolRaw: string,
+  asOf: string,
+  values: Partial<Record<WallKey, number>>,
+  exp: string,
+  nowIso?: string
+): WallHistory | null {
+  const symbol = normSymbol(symbolRaw);
+  const now = nowIso || new Date().toISOString();
+  if (!symbol) return null;
+  const { h: stored } = readStored(symbol);
+  const r = applyReading(stored, symbol, asOf, values, exp, now);
+  if (r.write && r.h) writeStored(symbol, r.h);
+  return r.h;
+}
+
+// Server copy of today's record: mirror it into localStorage so the browser fallback stays continuous
+// if the server store becomes unavailable. Never overwrites a newer local day.
+export function saveServerHistory(symbolRaw: string, serverH: WallHistory): WallHistory | null {
+  const symbol = normSymbol(symbolRaw);
+  const h = normalizeHistory(serverH, symbol);
+  if (!h) return null;
+  const { storedDate } = readStored(symbol);
+  if (!storedDate || storedDate <= (h.date || "")) writeStored(symbol, h);
   return h;
 }
 
