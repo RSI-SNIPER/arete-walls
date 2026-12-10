@@ -99,6 +99,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         symbol,
+        source: bundle.source,
         spot: round(spot, 2),
         asOf: bundle.asOf,
         expirations,

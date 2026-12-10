@@ -257,7 +257,10 @@ export default function ChainPage() {
               <span>
                 {data.symbol} spot <b className="ml-1 text-xl font-bold text-white">{fmtPx(spot)}</b>
               </span>
-              <span className="text-[11px] text-[#71717a]">Updated {fmtAsOfET(data.asOf)}</span>
+              <span className="text-[11px] text-[#71717a]">
+                Updated {fmtAsOfET(data.asOf)}
+                {data.source === "unusualwhales" && <span className="ml-1 text-[#F5A524]">&middot; UW backup</span>}
+              </span>
             </div>
 
             <div className={`overflow-hidden rounded-[14px] border border-[#1f1f23] bg-[#101013] transition-opacity ${loading ? "opacity-60" : ""}`}>
@@ -269,6 +272,7 @@ export default function ChainPage() {
                 <span className="hidden text-right text-xs text-[#8b8b93] sm:block">
                   {rows.length} strikes centered on spot &middot; GEX = gamma &times; OI &times; 100 &times; spot
                   <span className="ml-3 hidden text-[#71717a] lg:inline">Updated {fmtAsOfET(data.asOf)}</span>
+                  {data.source === "unusualwhales" && <span className="ml-3 text-[#F5A524]">Data: Unusual Whales (backup)</span>}
                 </span>
               </div>
 

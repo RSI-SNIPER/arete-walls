@@ -12,6 +12,7 @@ import {
   makeTtlCache,
   nowET,
 } from "./polygon";
+import { fetchUwBundleInputs } from "./unusualwhales";
 
 const MIN_GAMMA_COVERAGE = 0.5; // use gamma only if >=50% of open interest has a gamma value
 export const CACHE_TTL_MS = 60_000;
@@ -33,6 +34,7 @@ export type Slim = {
 export type ExpInfo = { date: string; dte: number; tag: "" | "Weekly" | "Monthly" };
 
 export type WallsBundle = {
+  source: "polygon" | "unusualwhales"; // which provider this bundle came from
   asOf: string; // ISO timestamp of when this was computed
   payload: Record<string, any>; // exactly what /api/walls returns (minus asOf)
   spot: number;
@@ -129,9 +131,32 @@ function isMonthly(dateStr: string) {
   return day >= 15 && day <= 21;
 }
 
-// ---- the big fetch + compute ------------------------------------------------
+// ---- data sources ------------------------------------------------------------
+// Each source returns the same inputs; the walls math below does not care where they came from.
 
-async function computeBundle(symbol: string): Promise<WallsBundle> {
+export type DataSource = "polygon" | "unusualwhales";
+
+type SourceInputs = {
+  spot: number;
+  prevClose: number;
+  mondayOpen: number;
+  mondayDate: string;
+  contracts: Slim[]; // already strike-banded, today's expiration removed after the close
+  pagesFetched: number;
+  truncated: boolean;
+};
+
+// Friday that ends the current week (next week's after Friday's close / on weekends), and its Monday.
+function weekBounds(today: string, afterClose: boolean) {
+  const todayDow = dow(today); // 0 Sun ... 5 Fri, 6 Sat
+  let daysToFriday = (5 - todayDow + 7) % 7;
+  const fridayDone = (todayDow === 5 && afterClose) || todayDow === 6 || todayDow === 0;
+  if (fridayDone) daysToFriday += 7;
+  const weekFriday = addDays(today, daysToFriday);
+  return { weekFriday, weekMonday: addDays(weekFriday, -4) };
+}
+
+async function loadPolygon(symbol: string): Promise<SourceInputs> {
   const apiKey = process.env.POLYGON_API_KEY;
   if (!apiKey) throw new HttpError(500, "API key missing");
 
@@ -142,6 +167,10 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
   ]);
   const prevData: any = await prevRes.json();
   const quoteData: any = await quoteRes.json();
+  // A failed stock snapshot (e.g. NOT_AUTHORIZED during a Massive outage) would leave a stale spot: use the backup instead.
+  if (!quoteRes.ok || quoteData.status === "ERROR" || quoteData.status === "NOT_AUTHORIZED") {
+    throw new Error(quoteData.message || quoteData.error || `Polygon error ${quoteRes.status}`);
+  }
 
   const prevClose: number = prevData.results?.[0]?.c || 0;
   const ticker = quoteData.ticker || {};
@@ -199,38 +228,8 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
     ask: typeof c.last_quote?.ask === "number" ? c.last_quote.ask : null,
   }));
 
-  // Group by expiration
-  const byExp: Record<string, Slim[]> = {};
-  for (const c of contracts) {
-    if (!c.exp) continue;
-    (byExp[c.exp] ||= []).push(c);
-  }
-  const expirations = Object.keys(byExp).sort();
-  const shortestExp = expirations[0];
-  const shortContracts = byExp[shortestExp] || [];
-  const odteIsToday = shortestExp === today;
-
-  // Weekly expiration: the Friday that ends the current week.
-  // After Friday's 4pm ET close (and on weekends) use next week's Friday.
-  const todayDow = dow(today); // 0 Sun ... 5 Fri, 6 Sat
-  let daysToFriday = (5 - todayDow + 7) % 7;
-  const fridayDone = (todayDow === 5 && afterClose) || todayDow === 6 || todayDow === 0;
-  if (fridayDone) daysToFriday += 7;
-  const weekFriday = addDays(today, daysToFriday);
-  const weekMonday = addDays(weekFriday, -4);
-
-  // Nearest listed expiration on or before that Friday (handles Friday holidays)
-  let weeklyExp = "";
-  for (const e of expirations) {
-    if (e <= weekFriday && e >= weekMonday) weeklyExp = e;
-  }
-  if (!weeklyExp) {
-    for (const e of expirations) {
-      if (e <= weekFriday) weeklyExp = e;
-    }
-  }
-
   // Monday (or first trading day of the week) regular-session open, from daily bars
+  const { weekFriday, weekMonday } = weekBounds(today, afterClose);
   let mondayOpen = 0;
   let mondayDate = "";
   try {
@@ -248,6 +247,64 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
     }
   } catch {
     // leave N/A
+  }
+
+  return { spot: livePrice, prevClose, mondayOpen, mondayDate, contracts, pagesFetched, truncated };
+}
+
+// Polygon first; on any Polygon error (or empty chain) fall back to Unusual Whales.
+async function loadInputs(symbol: string): Promise<{ source: DataSource; input: SourceInputs }> {
+  try {
+    return { source: "polygon", input: await loadPolygon(symbol) };
+  } catch (polyErr) {
+    const polyMsg = polyErr instanceof Error ? polyErr.message : String(polyErr);
+    if (!process.env.UNUSUAL_WHALES_API_KEY) throw polyErr; // no backup configured
+    try {
+      return { source: "unusualwhales", input: await fetchUwBundleInputs(symbol) };
+    } catch (uwErr) {
+      const uwMsg = uwErr instanceof Error ? uwErr.message : String(uwErr);
+      console.error(`[walls] ${symbol}: Polygon failed (${polyMsg}); Unusual Whales failed (${uwMsg})`);
+      // Both down: report the primary error, but keep a clean 404 if the symbol simply has no data.
+      if (polyErr instanceof HttpError && uwErr instanceof HttpError && polyErr.status === 404 && uwErr.status === 404) throw polyErr;
+      throw new HttpError(502, `${polyMsg} (backup: ${uwMsg})`);
+    }
+  }
+}
+
+// ---- compute ----------------------------------------------------------------
+
+async function computeBundle(symbol: string): Promise<WallsBundle> {
+  const { source, input } = await loadInputs(symbol);
+  const { spot: livePrice, prevClose, mondayOpen, mondayDate, contracts, pagesFetched, truncated } = input;
+  const now = nowET();
+  const today = now.date;
+  const afterClose = now.minutes >= 16 * 60;
+  if (contracts.length === 0) throw new HttpError(404, "No options data");
+
+  // Group by expiration
+  const byExp: Record<string, Slim[]> = {};
+  for (const c of contracts) {
+    if (!c.exp) continue;
+    (byExp[c.exp] ||= []).push(c);
+  }
+  const expirations = Object.keys(byExp).sort();
+  const shortestExp = expirations[0];
+  const shortContracts = byExp[shortestExp] || [];
+  const odteIsToday = shortestExp === today;
+
+  // Weekly expiration: the Friday that ends the current week.
+  // After Friday's 4pm ET close (and on weekends) use next week's Friday.
+  const { weekFriday, weekMonday } = weekBounds(today, afterClose);
+
+  // Nearest listed expiration on or before that Friday (handles Friday holidays)
+  let weeklyExp = "";
+  for (const e of expirations) {
+    if (e <= weekFriday && e >= weekMonday) weeklyExp = e;
+  }
+  if (!weeklyExp) {
+    for (const e of expirations) {
+      if (e <= weekFriday) weeklyExp = e;
+    }
   }
 
   const scoreBasis = basisFor(contracts);
@@ -301,6 +358,7 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
 
   const payload = {
     symbol,
+    source,
     spot: Number(livePrice).toFixed(2),
     prevClose: prevClose ? Number(prevClose).toFixed(2) : "N/A",
     callWall: total.callWall || "N/A",
@@ -317,7 +375,7 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
     atmStrike: atmStrike || "N/A",
     scoreBasis,
     shortScoreBasis,
-    contractsCount: raw.length,
+    contractsCount: contracts.length,
     pagesFetched,
     truncated,
     callWallOI: callWallOI || "N/A",
@@ -349,6 +407,7 @@ async function computeBundle(symbol: string): Promise<WallsBundle> {
   const keep = new Set(picked);
 
   return {
+    source,
     asOf: new Date().toISOString(),
     payload,
     spot: livePrice,

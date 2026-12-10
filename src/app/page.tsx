@@ -423,12 +423,16 @@ export default function Home() {
             <div className="hidden sm:block text-right text-[13px] text-[#8b8b93]">
               Walls / <b className="font-semibold text-[#e4e4e7]">{data.symbol}</b>
               {data.asOf && <div className="mt-[2px] text-[11px] text-[#71717a]">Updated {fmtAsOfET(data.asOf)}</div>}
+              {data.source === "unusualwhales" && <div className="mt-[2px] text-[11px] text-[#F5A524]">Data: Unusual Whales (backup)</div>}
             </div>
           )}
         </div>
 
         {data?.asOf && (
-          <div className="sm:hidden -mt-2 mb-3 text-[11px] text-[#71717a]">Updated {fmtAsOfET(data.asOf)}</div>
+          <div className="sm:hidden -mt-2 mb-3 text-[11px] text-[#71717a]">
+            Updated {fmtAsOfET(data.asOf)}
+            {data.source === "unusualwhales" && <span className="ml-2 text-[#F5A524]">&middot; Data: Unusual Whales (backup)</span>}
+          </div>
         )}
 
         {error && (
