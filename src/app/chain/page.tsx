@@ -157,6 +157,9 @@ export default function ChainPage() {
             Walls
           </Link>
           <span className="whitespace-nowrap border-b-2 border-[#5BD75B] py-6 text-[#f4f4f5]">Walls Chain</span>
+          <Link href="/week" className="whitespace-nowrap border-b-2 border-transparent py-6 text-[#8b8b93] hover:text-[#e4e4e7]">
+            This Week
+          </Link>
         </nav>
         <div className="flex justify-end">
           <button

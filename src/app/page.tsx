@@ -27,7 +27,6 @@ import {
 } from "@/lib/wallHistory";
 
 import type { CloseWeek } from "@/lib/closeWeek";
-import WeekBand from "@/components/WeekBand";
 
 const NA = "\u2014";
 const MINUS = "\u2212";
@@ -412,24 +411,41 @@ function CloseTag({ history, closeWeek, levelKey }: { history: WallHistory | nul
   );
 }
 
-function ThisWeekCard({ closeWeek, symbol }: { closeWeek?: CloseWeek | null; symbol: string }) {
+// Compact "This week" line on the home page; the full band chart lives on /week.
+function WeekSummaryLine({ closeWeek, symbol }: { closeWeek?: CloseWeek | null; symbol: string }) {
   const c = closeWeek?.chart;
   if (!c) return null;
-  const startLabel = `${weekdayShort(c.firstDay)} ${mmdd(c.firstDay)}`;
+  const call = c.levels.callWall;
+  const put = c.levels.putWall;
+  const last = (pts: [string, number, number][]) => pts[pts.length - 1][2];
+  const w0 = call && put ? call.start - put.start : null;
+  const w1 = call && put ? last(call.pts) - last(put.pts) : null;
+  const majors = (["callWall", "putWall", "gammaFlip", "netGexPos", "netGexNeg"] as const)
+    .filter((k) => k === "callWall" || k === "putWall" || k === "gammaFlip")
+    .reduce((n, k) => n + (c.levels[k]?.moves.filter((m) => m.major).length || 0), 0);
+  const trimN = (n: number) => fmtStrike(Number(n.toFixed(2)));
   return (
-    <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013] lg:mt-5">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[#1f1f23] px-5 sm:px-[22px] py-[12px]">
-        <div className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
-          <i className="h-[14px] w-[3px] rounded-sm bg-[#a78bfa]" />
-          This Week
-        </div>
-        <span className="text-[11px] text-[#71717a]">
-          Since {startLabel} baseline &middot; major move = {(c.minPct * 100).toFixed(1)}%+ of spot (${fmtStrike(Math.round(c.threshold * 100) / 100)})
-          {c.barsSource ? ` \u00B7 price ${c.barsSource === "polygon" ? "Polygon" : "Unusual Whales"} 15m` : ""}
+    <Link
+      href={`/week?symbol=${encodeURIComponent(symbol)}`}
+      className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[#1f1f23] bg-[#101013] px-5 sm:px-[22px] py-[12px] text-[13px] hover:border-[#a78bfa]/60 lg:mt-5"
+    >
+      <span className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
+        <i className="h-[14px] w-[3px] rounded-sm bg-[#a78bfa]" />
+        This week:
+      </span>
+      {w0 !== null && w1 !== null && (
+        <span className="text-[#a1a1aa]">
+          band <b className="font-semibold text-[#f4f4f5]">{trimN(w0)}</b>
+          <span className="mx-1 text-[#71717a]">&rarr;</span>
+          <b className="font-semibold text-[#f4f4f5]">{trimN(w1)}</b>
         </span>
-      </div>
-      <WeekBand chart={c} symbol={symbol} />
-    </section>
+      )}
+      <span className="text-[#52525b]">&middot;</span>
+      <span className="text-[#a1a1aa]">
+        <b className="font-semibold text-[#f4f4f5]">{majors}</b> major {majors === 1 ? "move" : "moves"}
+      </span>
+      <span className="ml-auto whitespace-nowrap font-semibold text-[#a78bfa]">View chart &rarr;</span>
+    </Link>
   );
 }
 
@@ -685,9 +701,14 @@ export default function Home() {
             </div>
           </div>
         </div>
-        <Link href="/chain" className="whitespace-nowrap text-sm text-[#d4d4d8] font-medium hover:text-[#5BD75B]">
-          Walls Chain
-        </Link>
+        <nav className="flex justify-center gap-3 text-[13px] font-medium sm:gap-7 sm:text-sm">
+          <Link href="/chain" className="whitespace-nowrap text-[#d4d4d8] hover:text-[#5BD75B]">
+            Walls Chain
+          </Link>
+          <Link href={`/week${data?.symbol ? `?symbol=${encodeURIComponent(data.symbol)}` : ""}`} className="whitespace-nowrap text-[#d4d4d8] hover:text-[#5BD75B]">
+            This Week
+          </Link>
+        </nav>
         <div className="flex justify-end">
           <button
             onClick={handleLock}
@@ -955,7 +976,7 @@ export default function Home() {
             </div>
 
             {/* Biggest level moves since Monday (from the week's daily records) */}
-            <ThisWeekCard closeWeek={data.closeWeek} symbol={data.symbol} />
+            <WeekSummaryLine closeWeek={data.closeWeek} symbol={data.symbol} />
           </>
         )}
       </main>

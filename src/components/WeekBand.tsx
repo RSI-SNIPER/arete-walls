@@ -9,7 +9,7 @@
 //   - day separators Mon-Fri, right-edge end labels, summary tiles and major-move chips
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtStrike } from "@/lib/wallHistory";
-import { DAY_END_MIN, DAY_START_MIN, type ChartKey, type ChartMove, type WeekChart } from "@/lib/closeWeek";
+import { DAY_END_MIN, DAY_START_MIN, type ChartKey, type ChartMove, type CloseWeek, type WeekChart } from "@/lib/closeWeek";
 
 const MINUS = "\u2212";
 const COLORS: Record<ChartKey, string> = {
@@ -74,7 +74,7 @@ function niceTicks(lo: number, hi: number, count: number): number[] {
 
 type Sel = { key: ChartKey; i: number };
 
-export default function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }) {
+export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [w, setW] = useState(1100);
   const [showNg, setShowNg] = useState(false);
@@ -257,7 +257,8 @@ export default function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: 
           {/* in-band width labels (desktop only) */}
           {!narrow && call && put && days.map((d, i) => {
             const x = i + 0.62;
-            if (x > nowX) return null;
+            const x0 = Math.max(dayX(call.pts[0][0], call.pts[0][1]), dayX(put.pts[0][0], put.pts[0][1]));
+            if (x > nowX || x < x0) return null; // no band on days before the week data starts
             return (
               <text key={d} x={X(x)} y={Y(stepAt("callWall", x)) + 22} textAnchor="middle" fontSize={11} fill="#a1a1aa" opacity={0.85}>
                 band {fmtStrike(trim(stepAt("callWall", x) - stepAt("putWall", x)))}
@@ -362,5 +363,27 @@ function Chip({ color, label, dashed, dim }: { color: string; label: string; das
       <span className="inline-block h-[3px] w-[14px] rounded-sm" style={dashed ? { background: `repeating-linear-gradient(90deg,${color} 0 4px,transparent 4px 6px)` } : { background: color }} />
       {label}
     </span>
+  );
+}
+
+// The "This Week" card: header + band chart. Used by the /week page.
+export function ThisWeekCard({ closeWeek, symbol }: { closeWeek?: CloseWeek | null; symbol: string }) {
+  const c = closeWeek?.chart;
+  if (!c) return null;
+  const startLabel = `${wdShort(c.firstDay)} ${mmdd(c.firstDay)}`;
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[#1f1f23] px-5 sm:px-[22px] py-[12px]">
+        <div className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
+          <i className="h-[14px] w-[3px] rounded-sm bg-[#a78bfa]" />
+          This Week
+        </div>
+        <span className="text-[11px] text-[#71717a]">
+          Since {startLabel} baseline &middot; major move = {(c.minPct * 100).toFixed(1)}%+ of spot (${fmtStrike(Math.round(c.threshold * 100) / 100)})
+          {c.barsSource ? ` \u00B7 price ${c.barsSource === "polygon" ? "Polygon" : "Unusual Whales"} 15m` : ""}
+        </span>
+      </div>
+      <WeekBand chart={c} symbol={symbol} />
+    </section>
   );
 }
