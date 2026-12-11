@@ -116,7 +116,7 @@ async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Retries 429 (concurrent limit, e.g. two server instances at once) and 5xx with jittered backoff.
-async function uwGet(path: string, apiKey: string): Promise<any> {
+export async function uwGet(path: string, apiKey: string): Promise<any> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {

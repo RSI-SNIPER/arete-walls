@@ -18,10 +18,16 @@ import {
   saveLastSymbol,
   saveServerHistory,
   wallsFromPayload,
+  SHORT_DATED,
+  NET_GEX_DEFS,
+  type LevelKey,
   type NetGexKey,
   type WallHistory,
   type WallKey,
 } from "@/lib/wallHistory";
+
+import type { CloseWeek } from "@/lib/closeWeek";
+import WeekBand from "@/components/WeekBand";
 
 const NA = "\u2014";
 const MINUS = "\u2212";
@@ -367,6 +373,62 @@ function NetGexChangesLog({ history, symbol }: { history: WallHistory | null; sy
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/* ---------------- Move from the close / This Week ---------------- */
+
+const UP = "#5BD75B";
+const DOWN = "#EF4444";
+const trimNum = (n: number) => Number(n.toFixed(2));
+// +5 / −3.5 / 0
+const signedLevel = (n: number) => (n > 0 ? "+" : n < 0 ? MINUS : "") + fmtStrike(Math.abs(trimNum(n)));
+const deltaColor = (n: number) => (n > 0 ? UP : n < 0 ? DOWN : "#8b8b93");
+
+// Small tag next to each level: baseline, previous session's close, and the move between them.
+function CloseTag({ history, closeWeek, levelKey }: { history: WallHistory | null; closeWeek?: CloseWeek | null; levelKey: LevelKey }) {
+  const c = closeWeek?.close?.levels?.[levelKey];
+  const isNet = NET_GEX_DEFS.some((d) => d.key === levelKey);
+  const open = isNet ? history?.netGex?.open?.[levelKey as NetGexKey] : history?.open?.[levelKey as WallKey];
+  if (!c || open === undefined || !history?.anchored || closeWeek?.date !== history.date) return null;
+  const d = open - c.v;
+  const openExp = isNet ? history.netGex?.openExp?.[levelKey as NetGexKey] : history.openExp?.[levelKey as WallKey];
+  const rolled = SHORT_DATED.includes(levelKey) && (!c.exp || !openExp || c.exp !== openExp);
+  const openAt = (isNet ? history.netGex?.openAt?.[levelKey as NetGexKey] : history.openAt?.[levelKey as WallKey]) || "";
+  return (
+    <span
+      className="inline-flex items-center gap-[5px] whitespace-nowrap rounded-md border border-[#2a2a30] bg-[#16161a] px-[7px] py-[1px] text-[11px] font-medium text-[#a1a1aa]"
+      title={`Baseline ${fmtStrike(open)}${openAt ? ` (first reading ${fmtETShort(openAt)} ET)` : ""}; close ${fmtStrike(c.v)} on ${mmdd(closeWeek?.close?.date)} (4:00 PM ET value)${rolled ? "; the expiration rolled overnight, so these are different expirations" : ""}`}
+    >
+      <span>open <b className="font-semibold text-[#e4e4e7]">{fmtStrike(open)}</b></span>
+      <span className="text-[#52525b]">&middot;</span>
+      <span>close {fmtStrike(c.v)}</span>
+      <span className="font-semibold" style={{ color: deltaColor(d) }}>
+        ({d === 0 ? "0" : signedLevel(d)})
+      </span>
+      {rolled && <span className="text-[#71717a]">&#8635;</span>}
+    </span>
+  );
+}
+
+function ThisWeekCard({ closeWeek, symbol }: { closeWeek?: CloseWeek | null; symbol: string }) {
+  const c = closeWeek?.chart;
+  if (!c) return null;
+  const startLabel = `${weekdayShort(c.firstDay)} ${mmdd(c.firstDay)}`;
+  return (
+    <section className="mt-4 overflow-hidden rounded-2xl border border-[#1f1f23] bg-[#101013] lg:mt-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[#1f1f23] px-5 sm:px-[22px] py-[12px]">
+        <div className="flex items-center gap-[10px] text-xs font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">
+          <i className="h-[14px] w-[3px] rounded-sm bg-[#a78bfa]" />
+          This Week
+        </div>
+        <span className="text-[11px] text-[#71717a]">
+          Since {startLabel} baseline &middot; major move = {(c.minPct * 100).toFixed(1)}%+ of spot (${fmtStrike(Math.round(c.threshold * 100) / 100)})
+          {c.barsSource ? ` \u00B7 price ${c.barsSource === "polygon" ? "Polygon" : "Unusual Whales"} 15m` : ""}
+        </span>
+      </div>
+      <WeekBand chart={c} symbol={symbol} />
     </section>
   );
 }
@@ -731,7 +793,7 @@ export default function Home() {
                   valueClass="text-[#5BD75B]"
                   meta={<span>All exp</span>}
                   pct={pctFromSpot(data.callWall, data.spot)}
-                  tag={<MovedTag history={history} wallKey="callWall" />}
+                  tag={<><MovedTag history={history} wallKey="callWall" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="callWall" /></>}
                   pctClass="text-[#5BD75B]"
                 />
                 <Tile
@@ -740,7 +802,7 @@ export default function Home() {
                   valueClass="text-[#5BD75B]"
                   meta={<span>Exp {shortExp}</span>}
                   pct={pctFromSpot(data.shortCallWall, data.spot)}
-                  tag={<MovedTag history={history} wallKey="shortCallWall" />}
+                  tag={<><MovedTag history={history} wallKey="shortCallWall" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="shortCallWall" /></>}
                   pctClass="text-[#5BD75B]"
                 />
               </Column>
@@ -752,7 +814,7 @@ export default function Home() {
                   valueClass="text-[#EF4444]"
                   meta={<span>All exp</span>}
                   pct={pctFromSpot(data.putWall, data.spot)}
-                  tag={<MovedTag history={history} wallKey="putWall" />}
+                  tag={<><MovedTag history={history} wallKey="putWall" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="putWall" /></>}
                   pctClass="text-[#EF4444]"
                 />
                 <Tile
@@ -761,7 +823,7 @@ export default function Home() {
                   valueClass="text-[#EF4444]"
                   meta={<span>Exp {shortExp}</span>}
                   pct={pctFromSpot(data.shortPutWall, data.spot)}
-                  tag={<MovedTag history={history} wallKey="shortPutWall" />}
+                  tag={<><MovedTag history={history} wallKey="shortPutWall" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="shortPutWall" /></>}
                   pctClass="text-[#EF4444]"
                 />
               </Column>
@@ -777,10 +839,10 @@ export default function Home() {
                     </span>
                   }
                   pct={pctFromSpot(data.odteWall, data.spot)}
-                  tag={<MovedTag history={history} wallKey="gammaLevel" />}
+                  tag={<><MovedTag history={history} wallKey="gammaLevel" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="gammaLevel" /></>}
                 />
-                <Tile name="Max Pain" value={show(data.maxPain)} meta={<span>Exp {shortExp}</span>} pct={pctFromSpot(data.maxPain, data.spot)} tag={<MovedTag history={history} wallKey="maxPain" />} />
-                <Tile name="HVL" value={show(data.hvl)} meta={<span>Highest total OI</span>} pct={pctFromSpot(data.hvl, data.spot)} tag={<MovedTag history={history} wallKey="hvl" />} />
+                <Tile name="Max Pain" value={show(data.maxPain)} meta={<span>Exp {shortExp}</span>} pct={pctFromSpot(data.maxPain, data.spot)} tag={<><MovedTag history={history} wallKey="maxPain" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="maxPain" /></>} />
+                <Tile name="HVL" value={show(data.hvl)} meta={<span>Highest total OI</span>} pct={pctFromSpot(data.hvl, data.spot)} tag={<><MovedTag history={history} wallKey="hvl" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="hvl" /></>} />
               </Column>
             </div>
 
@@ -798,7 +860,7 @@ export default function Home() {
                   valueClass="text-[#5BD75B]"
                   meta={<span>All exp</span>}
                   pct={pctFromSpot(data.netGexPos, data.spot)}
-                  tag={<NetGexMovedTag history={history} levelKey="netGexPos" />}
+                  tag={<><NetGexMovedTag history={history} levelKey="netGexPos" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="netGexPos" /></>}
                   pctClass="text-[#5BD75B]"
                 />
                 <Tile
@@ -807,7 +869,7 @@ export default function Home() {
                   valueClass="text-[#EF4444]"
                   meta={<span>All exp</span>}
                   pct={pctFromSpot(data.netGexNeg, data.spot)}
-                  tag={<NetGexMovedTag history={history} levelKey="netGexNeg" />}
+                  tag={<><NetGexMovedTag history={history} levelKey="netGexNeg" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="netGexNeg" /></>}
                   pctClass="text-[#EF4444]"
                 />
                 <Tile
@@ -815,7 +877,7 @@ export default function Home() {
                   value={show(data.gammaFlip)}
                   meta={<span>All exp</span>}
                   pct={pctFromSpot(data.gammaFlip, data.spot)}
-                  tag={<NetGexMovedTag history={history} levelKey="gammaFlip" />}
+                  tag={<><NetGexMovedTag history={history} levelKey="gammaFlip" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="gammaFlip" /></>}
                   note={isMissing(data.gammaFlip) ? data.gammaFlipNote : ""}
                 />
                 <RegimeLine total={data.netGexTotal} scope="All exp" />
@@ -828,7 +890,7 @@ export default function Home() {
                   valueClass="text-[#5BD75B]"
                   meta={<span>Exp {shortExp}</span>}
                   pct={pctFromSpot(data.stNetGexPos, data.spot)}
-                  tag={<NetGexMovedTag history={history} levelKey="stNetGexPos" />}
+                  tag={<><NetGexMovedTag history={history} levelKey="stNetGexPos" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="stNetGexPos" /></>}
                   pctClass="text-[#5BD75B]"
                 />
                 <Tile
@@ -837,7 +899,7 @@ export default function Home() {
                   valueClass="text-[#EF4444]"
                   meta={<span>Exp {shortExp}</span>}
                   pct={pctFromSpot(data.stNetGexNeg, data.spot)}
-                  tag={<NetGexMovedTag history={history} levelKey="stNetGexNeg" />}
+                  tag={<><NetGexMovedTag history={history} levelKey="stNetGexNeg" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="stNetGexNeg" /></>}
                   pctClass="text-[#EF4444]"
                 />
                 <Tile
@@ -845,7 +907,7 @@ export default function Home() {
                   value={show(data.stGammaFlip)}
                   meta={<span>Exp {shortExp}</span>}
                   pct={pctFromSpot(data.stGammaFlip, data.spot)}
-                  tag={<NetGexMovedTag history={history} levelKey="stGammaFlip" />}
+                  tag={<><NetGexMovedTag history={history} levelKey="stGammaFlip" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="stGammaFlip" /></>}
                   note={isMissing(data.stGammaFlip) ? data.stGammaFlipNote : ""}
                 />
                 <RegimeLine total={data.stNetGexTotal} scope={`Exp ${shortExp}`} />
@@ -891,6 +953,9 @@ export default function Home() {
               <NetGexChangesLog history={history} symbol={data.symbol} />
               <WallChangesLog history={history} symbol={data.symbol} />
             </div>
+
+            {/* Biggest level moves since Monday (from the week's daily records) */}
+            <ThisWeekCard closeWeek={data.closeWeek} symbol={data.symbol} />
           </>
         )}
       </main>

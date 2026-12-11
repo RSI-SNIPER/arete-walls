@@ -76,7 +76,7 @@ export const FLIP_LOG_MIN_PCT = 0.005; // Gamma Flip / ST Gamma Flip: min move v
 export const CONFIRM_READINGS = 2; // consecutive readings a new Net GEX value must hold before it is logged
 // Walls tied to the shortest expiration: when that expiration rolls (e.g. after 4pm ET),
 // a different strike is expected, so it's logged but not shown as "moved".
-const SHORT_DATED: LevelKey[] = [
+export const SHORT_DATED: LevelKey[] = [
   "shortCallWall", "shortPutWall", "gammaLevel", "maxPain",
   "stNetGexPos", "stNetGexNeg", "stGammaFlip",
 ];

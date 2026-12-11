@@ -7,10 +7,12 @@
 // If Redis isn't configured or is down, everything returns null and the browser falls back to localStorage.
 import { addDays } from "./polygon";
 import { applyReading, etDateOf, normalizeHistory, wallsFromPayload, type WallHistory } from "./wallHistory";
+import { buildCloseWeek, type CloseWeek, type RecordMap } from "./closeWeek";
 import type { WallsBundle } from "./walls";
 
 const TTL_SECONDS = 10 * 24 * 60 * 60;
 const LOOKBACK_DAYS = 4; // when today has no record yet, show the most recent one from the last 4 days
+const REF_DAYS = 9; // the same MGET also reads the earlier days (TTL is 10 days) for "move from close" and "This Week"
 const TIMEOUT_MS = 1500;
 const BACKOFF_MS = 30_000;
 
@@ -48,42 +50,68 @@ const keyOf = (symbol: string, date: string) => `${prefix()}:${symbol}:${date}`;
 
 // Reads today's record (or the latest earlier one), applies this reading, writes if it changed anything.
 // `nowIso` is for tests only.
+export type ServerHistory = { history: WallHistory | null; closeWeek: CloseWeek | null };
+
 export async function recordServerHistory(
   symbolRaw: string,
   asOf: string,
   payload: Record<string, any>,
   nowIso?: string
 ): Promise<WallHistory | null> {
-  if (!serverHistoryConfigured() || Date.now() < downUntil) return null;
+  return (await recordServerHistoryFull(symbolRaw, asOf, payload, nowIso)).history;
+}
+
+export async function recordServerHistoryFull(
+  symbolRaw: string,
+  asOf: string,
+  payload: Record<string, any>,
+  nowIso?: string
+): Promise<ServerHistory> {
+  const none: ServerHistory = { history: null, closeWeek: null };
+  if (!serverHistoryConfigured() || Date.now() < downUntil) return none;
   try {
     const symbol = String(symbolRaw || "").trim().toUpperCase();
     const now = nowIso || new Date().toISOString();
     const today = etDateOf(now);
-    if (!symbol || !today) return null;
+    if (!symbol || !today) return none;
     const { values, exp } = wallsFromPayload(payload);
-    if (Object.keys(values).length === 0) return null;
+    if (Object.keys(values).length === 0) return none;
 
-    const keys = Array.from({ length: LOOKBACK_DAYS + 1 }, (_, i) => keyOf(symbol, addDays(today, -i)));
+    const keys = Array.from({ length: REF_DAYS + 1 }, (_, i) => keyOf(symbol, addDays(today, -i)));
 
     let last: WallHistory | null = null;
+    const finish = (h: WallHistory | null, raws: (string | null)[]): ServerHistory => {
+      if (!h) return none;
+      try {
+        const records: RecordMap = {};
+        raws.forEach((raw, i) => {
+          if (!raw || i === 0) return;
+          const d = keys[i].slice(keys[i].lastIndexOf(":") + 1);
+          try { records[d] = normalizeHistory(JSON.parse(raw), symbol); } catch { /* skip a bad record */ }
+        });
+        return { history: h, closeWeek: buildCloseWeek(records, h, spotOf(payload), now) };
+      } catch {
+        return { history: h, closeWeek: null }; // never let the extras break the history
+      }
+    };
     for (let attempt = 0; attempt < 4; attempt++) {
       const raws = (await redis(["MGET", ...keys])) as (string | null)[];
-      const idx = raws.findIndex((r) => !!r);
+      const idx = raws.slice(0, LOOKBACK_DAYS + 1).findIndex((r) => !!r);
       const stored = idx >= 0 ? normalizeHistory(JSON.parse(raws[idx] as string), symbol) : null;
       const r = applyReading(stored, symbol, asOf, values, exp, now, spotOf(payload));
       last = r.h;
-      if (!r.h || !r.write) return r.h;
+      if (!r.h || !r.write) return finish(r.h, raws);
       const nextRaw = JSON.stringify(r.h);
       const todayRaw = idx === 0 ? (raws[0] as string) : "";
-      if (nextRaw === todayRaw) return r.h; // nothing new
+      if (nextRaw === todayRaw) return finish(r.h, raws); // nothing new
       const ok = await redis(["EVAL", CAS_SCRIPT, 1, keys[0], todayRaw, nextRaw, TTL_SECONDS]);
-      if (ok === 1) return r.h;
+      if (ok === 1) return finish(r.h, raws);
       // someone else wrote first: re-read and re-apply (their change is then not logged twice)
     }
-    return last;
+    return { history: last, closeWeek: null };
   } catch {
     downUntil = Date.now() + BACKOFF_MS;
-    return null;
+    return none;
   }
 }
 
@@ -93,12 +121,15 @@ const spotOf = (payload: Record<string, any>) => {
 };
 
 // One Redis round trip per cached bundle (the same bundle object is shared by /api/walls and /api/chain).
-const memo = new WeakMap<object, Promise<WallHistory | null>>();
-export function historyForBundle(bundle: WallsBundle): Promise<WallHistory | null> {
+const memo = new WeakMap<object, Promise<ServerHistory>>();
+export function historyWithCloseWeek(bundle: WallsBundle): Promise<ServerHistory> {
   let p = memo.get(bundle);
   if (!p) {
-    p = recordServerHistory(String(bundle.payload?.symbol || ""), bundle.asOf, bundle.payload);
+    p = recordServerHistoryFull(String(bundle.payload?.symbol || ""), bundle.asOf, bundle.payload);
     memo.set(bundle, p);
   }
   return p;
+}
+export async function historyForBundle(bundle: WallsBundle): Promise<WallHistory | null> {
+  return (await historyWithCloseWeek(bundle)).history;
 }
