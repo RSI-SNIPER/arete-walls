@@ -67,6 +67,11 @@ export type WallHistory = {
   lastExp: Partial<Record<WallKey, string>>;
   changes: WallChange[]; // oldest first
   netGex?: NetGexTrack; // Net GEX +, Net GEX −, Gamma Flip (all exp + ST); absent in older records
+  // Captured once, on the first anchored write of the ET day (not refreshed on later readings).
+  // Wall History uses these for expected-move bands. Absent on records written before this existed.
+  // Kept to two numbers so the 45-day Redis record stays compact.
+  dailyMove?: number;
+  prevClose?: number;
 };
 
 const PREFIX = "arete-wall-history:";
@@ -147,6 +152,13 @@ export function wallsFromPayload(p: any): { values: Partial<Record<LevelKey, num
 // ---------------------------------------------------------------------------
 
 export const ANCHOR_MINUTES_ET = 7 * 60; // 7:00 AM ET
+
+// Saturday / Sunday on a YYYY-MM-DD ET date. Weekend sessions are not trading days.
+export function isWeekendDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const d = new Date(date + "T00:00:00Z").getUTCDay();
+  return d === 0 || d === 6;
+}
 const OLD_PREFIX = "arete-wall-history:"; // earlier per-day keys (migrated on read)
 const LAST_SYMBOL_KEY = "arete-walls-last-symbol";
 
@@ -271,6 +283,8 @@ export function applyReading(
   const now = nowIso;
   const today = etDateOf(now); // ET calendar date right now (not the data timestamp)
   if (!symbol || !today) return { h: null, write: false };
+  // Saturday/Sunday ET: never start a record. A weekend hit must not create walls:{SYM}:{Sat|Sun}.
+  if (isWeekendDate(today)) return { h: stored, write: false };
   const storedDate = stored?.date || "";
   const asOfOk = asOf && !isNaN(new Date(asOf).getTime());
   const at = asOfOk ? new Date(asOf).toISOString() : new Date(now).toISOString();
