@@ -706,7 +706,7 @@ export default function Home() {
             Walls Chain
           </Link>
           <Link href={`/week${data?.symbol ? `?symbol=${encodeURIComponent(data.symbol)}` : ""}`} className="whitespace-nowrap text-[#d4d4d8] hover:text-[#5BD75B]">
-            This Week
+            Wall History
           </Link>
         </nav>
         <div className="flex justify-end">
