@@ -205,7 +205,7 @@ export default function ChainPage() {
           {data && (
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               <span className="mr-0.5 hidden shrink-0 text-xs font-semibold uppercase tracking-[0.08em] text-[#8b8b93] sm:inline">Expiration</span>
-              <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex min-w-0 flex-1 flex-wrap gap-1.5 sm:flex-nowrap sm:overflow-x-auto sm:pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {data.expirations.map((e: any) => {
                   const on = e.date === data.exp;
                   const lab = dteLabel(e);

@@ -797,7 +797,7 @@ export default function Home() {
                 </div>
                 <div className="hidden md:block w-px self-stretch bg-[#232327]" />
                 <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-7">
-                  <div>
+                  <div className="col-span-2 sm:col-span-3 xl:col-span-1">
                     <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Regime</div>
                     <div>
                       <span className={`mt-2 inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 font-mono text-[13px] font-semibold tabular-nums tracking-[-0.03em] ${regimeCls}`}>
