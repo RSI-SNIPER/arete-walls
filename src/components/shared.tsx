@@ -83,7 +83,7 @@ export function GateScreen({
       <form onSubmit={onSubmit} className="bg-[#111] p-8 rounded-2xl border border-zinc-800 w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
           <HelmetLogo className="w-20 h-20" />
-          <h1 className="text-3xl font-extrabold mt-3">Alpha Chasers</h1>
+          <h1 className="mt-3 text-3xl font-bold">Alpha Chasers</h1>
           <div className="text-xs text-zinc-500 tracking-[0.25em] mt-1">OPTIONS WALL FINDER &bull; V3</div>
         </div>
         <input

@@ -205,7 +205,7 @@ function RangeBar({
               <div key={l.key}>
                 <i className="absolute top-[32px] h-12 w-1 -translate-x-1/2 rounded-sm bg-white shadow-[0_0_0_3px_#101013]" style={{ left: `${l.x}%` }} />
                 <div
-                  className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-md bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#09090b]"
+                  className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-md bg-white px-2.5 py-1 font-mono text-[12.5px] font-bold tabular-nums text-[#09090b]"
                   style={{ left: `${l.lx}%` }}
                 >
                   Spot {fmtP(l.price)}
@@ -227,7 +227,7 @@ function RangeBar({
                 {arrow}
                 {l.name}
                 {arrowR}
-                <b className="block text-[15px] sm:text-[17px] font-bold tracking-[-0.01em]" style={{ color: l.color }}>
+                <b className="block font-mono text-[15px] font-bold tabular-nums tracking-[-0.01em] sm:text-[17px]" style={{ color: l.color }}>
                   {fmtP(l.price)}
                 </b>
               </div>
@@ -238,11 +238,11 @@ function RangeBar({
       <div className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[#a1a1aa]">
         <span>
           <i className="mr-[7px] inline-block h-2 w-[18px] rounded-sm bg-[rgba(91,215,91,0.38)] align-middle" />
-          Daily expected move {moveMoney(daily)}
+          Daily expected move <span className="font-mono tabular-nums">{moveMoney(daily)}</span>
         </span>
         <span>
           <i className="mr-[7px] inline-block h-2 w-[18px] rounded-sm bg-[rgba(91,215,91,0.16)] align-middle" />
-          Weekly expected move {moveMoney(weekly)}
+          Weekly expected move <span className="font-mono tabular-nums">{moveMoney(weekly)}</span>
         </span>
       </div>
     </div>
@@ -260,20 +260,20 @@ function WallChangesLog({ history, symbol }: { history: WallHistory | null; symb
           <i className="h-[14px] w-[3px] rounded-sm bg-[#F5A524]" />
           Wall Changes Today
         </div>
-        {firstAt && <span className="text-[11px] text-[#71717a]">First reading {firstAt} ET</span>}
+        {firstAt && <span className="font-mono text-[11px] tabular-nums text-[#71717a]">First reading {firstAt} ET</span>}
       </div>
       {rows.length === 0 ? (
-        <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No wall changes for {symbol} yet today.</div>
+        <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No wall changes for <span className="font-mono">{symbol}</span> yet today.</div>
       ) : (
         <ul className="max-h-[440px] flex-1 divide-y divide-[#1a1a1e] overflow-y-auto">
           {rows.map((r, i) => (
             <li key={`${r.key}-${r.at}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-5 sm:px-[22px] py-[9px] text-[13px]">
-              <span className="w-[72px] whitespace-nowrap text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
+              <span className="w-[6.5rem] whitespace-nowrap font-mono tabular-nums text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
               <span className="font-semibold text-[#e4e4e7]">
                 {r.label}
                 {r.rolled && <span className="ml-2 text-[11px] font-normal text-[#71717a]">expiration rolled</span>}
               </span>
-              <span className="whitespace-nowrap">
+              <span className="whitespace-nowrap font-mono tabular-nums">
                 <span className="text-[#8b8b93]">{fmtStrike(r.from)}</span>
                 <span className="mx-2 text-[#71717a]">&rarr;</span>
                 <b className="font-bold text-white">{fmtStrike(r.to)}</b>
@@ -291,7 +291,7 @@ function MovedTag({ history, wallKey }: { history: WallHistory | null; wallKey: 
   if (!m) return null;
   return (
     <span
-      className="inline-flex items-center whitespace-nowrap rounded-md border border-[#F5A524]/40 bg-[#F5A524]/10 px-[7px] py-[1px] text-[11px] font-medium text-[#F5A524]"
+      className="inline-flex items-center whitespace-nowrap rounded-md border border-[#F5A524]/40 bg-[#F5A524]/10 px-[7px] py-[1px] font-mono text-[11px] font-medium tabular-nums text-[#F5A524]"
       title={`First reading today at ${fmtETShort(m.openAt)} ET`}
     >
       was {fmtStrike(m.open)} at open &middot; moved {fmtETShort(m.movedAt)} ET
@@ -315,7 +315,7 @@ function NetGexMovedTag({ history, levelKey }: { history: WallHistory | null; le
   if (!m) return null;
   return (
     <span
-      className="inline-flex items-center whitespace-nowrap rounded-md border border-[#F5A524]/40 bg-[#F5A524]/10 px-[7px] py-[1px] text-[11px] font-medium text-[#F5A524]"
+      className="inline-flex items-center whitespace-nowrap rounded-md border border-[#F5A524]/40 bg-[#F5A524]/10 px-[7px] py-[1px] font-mono text-[11px] font-medium tabular-nums text-[#F5A524]"
       title={`First reading today at ${fmtETShort(m.openAt)} ET`}
     >
       was {fmtStrike(m.open)} at open &middot; moved {fmtETShort(m.movedAt)} ET
@@ -331,7 +331,15 @@ function RegimeLine({ total, scope }: { total: unknown; scope: string }) {
   return (
     <div className="border-t border-[#1a1a1e] px-5 sm:px-[22px] py-[10px] text-[12.5px]">
       <span className={`font-semibold ${cls}`}>
-        {n === null ? "Gamma regime " + NA : `${pos ? "Positive" : neg ? "Negative" : "Neutral"} gamma, total ${fmtGexMoney(n)}`}
+        {n === null ? (
+          <>
+            Gamma regime <span className="font-mono tabular-nums">{NA}</span>
+          </>
+        ) : (
+          <>
+            {pos ? "Positive" : neg ? "Negative" : "Neutral"} gamma, total <span className="font-mono tabular-nums">{fmtGexMoney(n)}</span>
+          </>
+        )}
       </span>
       <span className="ml-2 text-[#71717a]">{scope}</span>
     </div>
@@ -350,20 +358,20 @@ function NetGexChangesLog({ history, symbol }: { history: WallHistory | null; sy
           <i className="h-[14px] w-[3px] rounded-sm bg-[#22d3ee]" />
           Net GEX Changes Today
         </div>
-        {firstAt && <span className="text-[11px] text-[#71717a]">First reading {firstAt} ET</span>}
+        {firstAt && <span className="font-mono text-[11px] tabular-nums text-[#71717a]">First reading {firstAt} ET</span>}
       </div>
       {rows.length === 0 ? (
-        <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No Net GEX changes for {symbol} yet today.</div>
+        <div className="px-5 sm:px-[22px] py-3 text-[13px] text-[#8b8b93]">No Net GEX changes for <span className="font-mono">{symbol}</span> yet today.</div>
       ) : (
         <ul className="max-h-[440px] flex-1 divide-y divide-[#1a1a1e] overflow-y-auto">
           {rows.map((r, i) => (
             <li key={`${r.key}-${r.at}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-5 sm:px-[22px] py-[9px] text-[13px]">
-              <span className="w-[72px] whitespace-nowrap text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
+              <span className="w-[6.5rem] whitespace-nowrap font-mono tabular-nums text-[#8b8b93]">{fmtETShort(r.at)} ET</span>
               <span className="font-semibold text-[#e4e4e7]">
                 {r.label}
                 {r.rolled && <span className="ml-2 text-[11px] font-normal text-[#71717a]">expiration rolled</span>}
               </span>
-              <span className="whitespace-nowrap">
+              <span className="whitespace-nowrap font-mono tabular-nums">
                 <span className="text-[#8b8b93]">{fmtStrike(r.from)}</span>
                 <span className="mx-2 text-[#71717a]">&rarr;</span>
                 <b className="font-bold text-white">{fmtStrike(r.to)}</b>
@@ -397,7 +405,7 @@ function CloseTag({ history, closeWeek, levelKey }: { history: WallHistory | nul
   const openAt = (isNet ? history.netGex?.openAt?.[levelKey as NetGexKey] : history.openAt?.[levelKey as WallKey]) || "";
   return (
     <span
-      className="inline-flex items-center gap-[5px] whitespace-nowrap rounded-md border border-[#2a2a30] bg-[#16161a] px-[7px] py-[1px] text-[11px] font-medium text-[#a1a1aa]"
+      className="inline-flex items-center gap-[5px] whitespace-nowrap rounded-md border border-[#2a2a30] bg-[#16161a] px-[7px] py-[1px] font-mono text-[11px] font-medium tabular-nums text-[#a1a1aa]"
       title={`Baseline ${fmtStrike(open)}${openAt ? ` (first reading ${fmtETShort(openAt)} ET)` : ""}; close ${fmtStrike(c.v)} on ${mmdd(closeWeek?.close?.date)} (4:00 PM ET value)${rolled ? "; the expiration rolled overnight, so these are different expirations" : ""}`}
     >
       <span>open <b className="font-semibold text-[#e4e4e7]">{fmtStrike(open)}</b></span>
@@ -435,14 +443,14 @@ function WeekSummaryLine({ closeWeek, symbol }: { closeWeek?: CloseWeek | null; 
       </span>
       {w0 !== null && w1 !== null && (
         <span className="text-[#a1a1aa]">
-          band <b className="font-semibold text-[#f4f4f5]">{trimN(w0)}</b>
+          band <b className="font-mono font-semibold tabular-nums text-[#f4f4f5]">{trimN(w0)}</b>
           <span className="mx-1 text-[#71717a]">&rarr;</span>
-          <b className="font-semibold text-[#f4f4f5]">{trimN(w1)}</b>
+          <b className="font-mono font-semibold tabular-nums text-[#f4f4f5]">{trimN(w1)}</b>
         </span>
       )}
       <span className="text-[#52525b]">&middot;</span>
       <span className="text-[#a1a1aa]">
-        <b className="font-semibold text-[#f4f4f5]">{majors}</b> major {majors === 1 ? "move" : "moves"}
+        <b className="font-mono font-semibold tabular-nums text-[#f4f4f5]">{majors}</b> major {majors === 1 ? "move" : "moves"}
       </span>
       <span className="ml-auto whitespace-nowrap font-semibold text-[#a78bfa]">View chart &rarr;</span>
     </Link>
@@ -480,8 +488,8 @@ function Tile({
         </div>
       </div>
       <div>
-        <div className={`text-right text-[32px] sm:text-[36px] font-bold leading-none tracking-[-0.03em] ${valueClass}`}>{value}</div>
-        <div className={`mt-1.5 text-right text-[13px] font-semibold ${pctClass}`}>{pct}</div>
+        <div className={`text-right font-mono text-[32px] font-bold tabular-nums leading-none tracking-[-0.03em] sm:text-[36px] ${valueClass}`}>{value}</div>
+        <div className={`mt-1.5 text-right font-mono text-[13px] font-semibold tabular-nums ${pctClass}`}>{pct}</div>
         {note && <div className="mt-0.5 text-right text-[11.5px] text-[#71717a]">{note}</div>}
       </div>
     </div>
@@ -650,15 +658,23 @@ export default function Home() {
 
   // Regime from total call/put walls vs spot
   let regime = NA;
-  let regimeNote = "";
+  let regimeNote: React.ReactNode = "";
   let regimeCls = "border-zinc-600 text-zinc-300 bg-transparent";
   if (spotN !== null && callN !== null && spotN >= callN) {
     regime = "Above call wall";
-    regimeNote = `Spot is at or above Call Wall ${show(data.callWall)}`;
+    regimeNote = (
+      <>
+        Spot is at or above Call Wall <span className="font-mono tabular-nums">{show(data.callWall)}</span>
+      </>
+    );
     regimeCls = "border-[rgba(91,215,91,0.45)] text-[#5BD75B] bg-[rgba(91,215,91,0.08)]";
   } else if (spotN !== null && putN !== null && spotN <= putN) {
     regime = "Below put wall";
-    regimeNote = `Spot is at or below Put Wall ${show(data.putWall)}`;
+    regimeNote = (
+      <>
+        Spot is at or below Put Wall <span className="font-mono tabular-nums">{show(data.putWall)}</span>
+      </>
+    );
     regimeCls = "border-[rgba(239,68,68,0.45)] text-[#EF4444] bg-[rgba(239,68,68,0.08)]";
   } else if (spotN !== null && callN !== null && putN !== null && putN < spotN && spotN < callN) {
     regime = `Inside range \u00B7 ${show(data.putWall)} \u2013 ${show(data.callWall)}`;
@@ -696,7 +712,7 @@ export default function Home() {
           <HelmetLogo className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0" />
           <div className="min-w-0">
             <div className="truncate text-xl sm:text-[22px] font-bold leading-none tracking-[-0.01em]">Alpha Chasers</div>
-            <div className="mt-[5px] whitespace-nowrap text-[9px] sm:text-[10.5px] font-medium tracking-[0.18em] sm:tracking-[0.24em] text-[#8b8b93]">
+            <div className="mt-[5px] hidden whitespace-nowrap text-[9px] font-medium tracking-[0.18em] text-[#8b8b93] sm:block sm:text-[10.5px] sm:tracking-[0.24em]">
               OPTIONS WALL FINDER &bull; V3
             </div>
           </div>
@@ -731,7 +747,7 @@ export default function Home() {
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value.toUpperCase())}
                 placeholder="Enter symbol (e.g. SPY)"
-                className="min-w-0 flex-1 bg-transparent text-base font-semibold text-white outline-none placeholder:text-zinc-600"
+                className="min-w-0 flex-1 bg-transparent font-mono text-base font-semibold tabular-nums text-white outline-none placeholder:font-sans placeholder:text-zinc-600"
               />
               <button
                 type="submit"
@@ -744,15 +760,15 @@ export default function Home() {
           </form>
           {data && (
             <div className="hidden sm:block text-right text-[13px] text-[#8b8b93]">
-              Walls / <b className="font-semibold text-[#e4e4e7]">{data.symbol}</b>
-              {data.asOf && <div className="mt-[2px] text-[11px] text-[#71717a]">Updated {fmtAsOfET(data.asOf)}</div>}
+              Walls / <b className="font-mono font-semibold tabular-nums text-[#e4e4e7]">{data.symbol}</b>
+              {data.asOf && <div className="mt-[2px] font-mono text-[11px] tabular-nums text-[#71717a]">Updated {fmtAsOfET(data.asOf)}</div>}
               {data.source === "unusualwhales" && <div className="mt-[2px] text-[11px] text-[#F5A524]">Data: Unusual Whales (backup)</div>}
             </div>
           )}
         </div>
 
         {data?.asOf && (
-          <div className="sm:hidden -mt-2 mb-3 text-[11px] text-[#71717a]">
+          <div className="sm:hidden -mt-2 mb-3 font-mono text-[11px] tabular-nums text-[#71717a]">
             Updated {fmtAsOfET(data.asOf)}
             {data.source === "unusualwhales" && <span className="ml-2 text-[#F5A524]">&middot; Data: Unusual Whales (backup)</span>}
           </div>
@@ -768,10 +784,15 @@ export default function Home() {
             <div className="mb-4 rounded-2xl border border-[#1f1f23] bg-[#101013] px-5 sm:px-8 pt-5 pb-4">
               <div className="grid grid-cols-1 gap-5 md:grid-cols-[auto_1px_1fr] md:gap-8 md:items-center">
                 <div>
-                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">{data.symbol} &middot; Spot</div>
-                  <div className="mt-2 text-[52px] sm:text-[62px] font-bold leading-none tracking-[-0.035em]">{show(data.spot)}</div>
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">
+                    <span className="font-mono normal-case tracking-normal">{data.symbol}</span> &middot; Spot
+                  </div>
+                  <div className="mt-2 font-mono text-[52px] font-bold tabular-nums leading-none tracking-[-0.035em] sm:text-[62px]">{show(data.spot)}</div>
                   <div className={`mt-[10px] text-[15px] ${changeCls}`}>
-                    {changeText} <span className="text-[#8b8b93]">vs prev close {show(data.prevClose)}</span>
+                    <span className="font-mono tabular-nums">{changeText}</span>{" "}
+                    <span className="text-[#8b8b93]">
+                      vs prev close <span className="font-mono tabular-nums">{show(data.prevClose)}</span>
+                    </span>
                   </div>
                 </div>
                 <div className="hidden md:block w-px self-stretch bg-[#232327]" />
@@ -779,7 +800,7 @@ export default function Home() {
                   <div>
                     <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Regime</div>
                     <div>
-                      <span className={`mt-2 inline-flex items-center rounded-full border px-[13px] py-[5px] text-[15px] font-semibold ${regimeCls}`}>
+                      <span className={`mt-2 inline-flex max-w-full items-center rounded-full border px-[13px] py-[5px] font-mono text-[15px] font-semibold tabular-nums ${regimeCls}`}>
                         {regime}
                       </span>
                     </div>
@@ -787,15 +808,15 @@ export default function Home() {
                   </div>
                   <div>
                     <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Prev Close</div>
-                    <div className="mt-2 text-[26px] sm:text-[28px] font-bold tracking-[-0.02em]">{show(data.prevClose)}</div>
+                    <div className="mt-2 font-mono text-[26px] font-bold tabular-nums tracking-[-0.02em] sm:text-[28px]">{show(data.prevClose)}</div>
                     <div className="mt-[5px] text-[12.5px] text-[#8b8b93]">4:00 PM ET</div>
                   </div>
                   <div>
                     <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">{monOpenDated}</div>
-                    <div className="mt-2 text-[26px] sm:text-[28px] font-bold tracking-[-0.02em]">
+                    <div className="mt-2 font-mono text-[26px] font-bold tabular-nums tracking-[-0.02em] sm:text-[28px]">
                       {isMissing(data.mondayOpen) ? NA : data.mondayOpen}
                     </div>
-                    <div className="mt-[5px] text-[12.5px] text-[#8b8b93]">{weekRangeLabel(data.weeklyExp)}</div>
+                    <div className="mt-[5px] font-mono text-[12.5px] tabular-nums text-[#8b8b93]">{weekRangeLabel(data.weeklyExp)}</div>
                   </div>
                 </div>
               </div>
@@ -821,7 +842,7 @@ export default function Home() {
                   name="ST Call Wall"
                   value={show(data.shortCallWall)}
                   valueClass="text-[#5BD75B]"
-                  meta={<span>Exp {shortExp}</span>}
+                  meta={<span className="font-mono tabular-nums">Exp {shortExp}</span>}
                   pct={pctFromSpot(data.shortCallWall, data.spot)}
                   tag={<><MovedTag history={history} wallKey="shortCallWall" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="shortCallWall" /></>}
                   pctClass="text-[#5BD75B]"
@@ -842,7 +863,7 @@ export default function Home() {
                   name="ST Put Wall"
                   value={show(data.shortPutWall)}
                   valueClass="text-[#EF4444]"
-                  meta={<span>Exp {shortExp}</span>}
+                  meta={<span className="font-mono tabular-nums">Exp {shortExp}</span>}
                   pct={pctFromSpot(data.shortPutWall, data.spot)}
                   tag={<><MovedTag history={history} wallKey="shortPutWall" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="shortPutWall" /></>}
                   pctClass="text-[#EF4444]"
@@ -854,7 +875,7 @@ export default function Home() {
                   name="Gamma Level"
                   value={show(data.odteWall)}
                   meta={
-                    <span>
+                    <span className="font-mono tabular-nums">
                       Exp {shortExp}
                       {data.odteIsToday ? " (today)" : ""}
                     </span>
@@ -862,7 +883,7 @@ export default function Home() {
                   pct={pctFromSpot(data.odteWall, data.spot)}
                   tag={<><MovedTag history={history} wallKey="gammaLevel" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="gammaLevel" /></>}
                 />
-                <Tile name="Max Pain" value={show(data.maxPain)} meta={<span>Exp {shortExp}</span>} pct={pctFromSpot(data.maxPain, data.spot)} tag={<><MovedTag history={history} wallKey="maxPain" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="maxPain" /></>} />
+                <Tile name="Max Pain" value={show(data.maxPain)} meta={<span className="font-mono tabular-nums">Exp {shortExp}</span>} pct={pctFromSpot(data.maxPain, data.spot)} tag={<><MovedTag history={history} wallKey="maxPain" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="maxPain" /></>} />
                 <Tile name="HVL" value={show(data.hvl)} meta={<span>Highest total OI</span>} pct={pctFromSpot(data.hvl, data.spot)} tag={<><MovedTag history={history} wallKey="hvl" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="hvl" /></>} />
               </Column>
             </div>
@@ -909,7 +930,7 @@ export default function Home() {
                   name="Net GEX +"
                   value={show(data.stNetGexPos)}
                   valueClass="text-[#5BD75B]"
-                  meta={<span>Exp {shortExp}</span>}
+                  meta={<span className="font-mono tabular-nums">Exp {shortExp}</span>}
                   pct={pctFromSpot(data.stNetGexPos, data.spot)}
                   tag={<><NetGexMovedTag history={history} levelKey="stNetGexPos" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="stNetGexPos" /></>}
                   pctClass="text-[#5BD75B]"
@@ -918,7 +939,7 @@ export default function Home() {
                   name="Net GEX −"
                   value={show(data.stNetGexNeg)}
                   valueClass="text-[#EF4444]"
-                  meta={<span>Exp {shortExp}</span>}
+                  meta={<span className="font-mono tabular-nums">Exp {shortExp}</span>}
                   pct={pctFromSpot(data.stNetGexNeg, data.spot)}
                   tag={<><NetGexMovedTag history={history} levelKey="stNetGexNeg" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="stNetGexNeg" /></>}
                   pctClass="text-[#EF4444]"
@@ -926,7 +947,7 @@ export default function Home() {
                 <Tile
                   name="Gamma Flip"
                   value={show(data.stGammaFlip)}
-                  meta={<span>Exp {shortExp}</span>}
+                  meta={<span className="font-mono tabular-nums">Exp {shortExp}</span>}
                   pct={pctFromSpot(data.stGammaFlip, data.spot)}
                   tag={<><NetGexMovedTag history={history} levelKey="stGammaFlip" /><CloseTag history={history} closeWeek={data.closeWeek} levelKey="stGammaFlip" /></>}
                   note={isMissing(data.stGammaFlip) ? data.stGammaFlipNote : ""}
@@ -945,25 +966,25 @@ export default function Home() {
               <div className="grid grid-cols-1 sm:grid-cols-3">
                 <div className="px-5 sm:px-[22px] py-4">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Daily Expected Move</div>
-                  <div className="mt-2 text-[32px] sm:text-[34px] font-bold leading-none tracking-[-0.03em]">{moveMoney(data.dailyMove)}</div>
+                  <div className="mt-2 font-mono text-[32px] font-bold tabular-nums leading-none tracking-[-0.03em] sm:text-[34px]">{moveMoney(data.dailyMove)}</div>
                   <div className="mt-[10px] text-[17px] font-semibold">
                     <span className="mr-[10px] text-xs font-semibold uppercase tracking-[0.08em] text-[#8b8b93]">Range</span>
-                    {rangeText(dailyN)}
+                    <span className="font-mono tabular-nums">{rangeText(dailyN)}</span>
                   </div>
                 </div>
                 <div className="border-t border-[#1a1a1e] px-5 sm:border-l sm:border-t-0 sm:px-[22px] py-4">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Weekly Expected Move</div>
-                  <div className="mt-2 text-[32px] sm:text-[34px] font-bold leading-none tracking-[-0.03em]">{moveMoney(data.weeklyMove)}</div>
+                  <div className="mt-2 font-mono text-[32px] font-bold tabular-nums leading-none tracking-[-0.03em] sm:text-[34px]">{moveMoney(data.weeklyMove)}</div>
                   <div className="mt-[10px] text-[17px] font-semibold">
                     <span className="mr-[10px] text-xs font-semibold uppercase tracking-[0.08em] text-[#8b8b93]">Range</span>
-                    {rangeText(weeklyN)}
+                    <span className="font-mono tabular-nums">{rangeText(weeklyN)}</span>
                   </div>
                 </div>
                 <div className="border-t border-[#1a1a1e] px-5 sm:border-l sm:border-t-0 sm:px-[22px] py-4">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Week</div>
-                  <div className="mt-3 text-[22px] sm:text-2xl font-bold leading-none tracking-[-0.01em]">{weekRangeLabel(data.weeklyExp)}</div>
+                  <div className="mt-3 font-mono text-[22px] font-bold tabular-nums leading-none tracking-[-0.01em] sm:text-2xl">{weekRangeLabel(data.weeklyExp)}</div>
                   <div className="mt-[10px] text-sm text-[#a1a1aa]">
-                    {monOpenLabel} <b className="font-bold text-[#f4f4f5]">{monOpenValue}</b>
+                    {monOpenLabel} <b className="font-mono font-bold tabular-nums text-[#f4f4f5]">{monOpenValue}</b>
                   </div>
                 </div>
               </div>

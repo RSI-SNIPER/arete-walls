@@ -194,8 +194,6 @@ export default function WeekPage() {
   const history = wallsData?.history;
   const dates = rangeLabel(range);
   const copy = RANGE_COPY[range];
-  const heading = !symbol ? "Wall History" : range === "1m" ? `${symbol} · 4-Week Wall History · ${dates}` : `${symbol} Wall Band · ${dates}`;
-
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
       <header className="flex h-[68px] items-center gap-2 overflow-hidden border-b border-[#1c1c20] px-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-10">
@@ -244,7 +242,7 @@ export default function WeekPage() {
                   className={`min-w-0 rounded-xl px-2 py-2 text-left sm:px-3.5 ${on ? "border border-[#5BD75B]/80 bg-[#102113]" : "border border-transparent hover:bg-white/[0.03]"}`}
                 >
                   <div className={`truncate text-[12.5px] font-semibold sm:text-[13.5px] ${on ? "text-[#5BD75B]" : "text-[#e4e4e7]"}`}>{RANGE_COPY[id].name}</div>
-                  <div className="truncate text-[10px] text-[#71717a] sm:text-[11px]">{rangeLabel(id)}</div>
+                  <div className="truncate font-mono text-[10px] tabular-nums text-[#71717a] sm:text-[11px]">{rangeLabel(id)}</div>
                 </button>
               );
             })}
@@ -261,8 +259,8 @@ export default function WeekPage() {
                     onClick={() => commit(t)}
                     className={
                       on
-                        ? "rounded-full bg-[#5BD75B] px-3.5 py-1.5 text-[13px] font-bold text-[#04140a]"
-                        : "rounded-full border border-[#2e2e33] px-3.5 py-1.5 text-[13px] font-semibold text-[#d4d4d8] hover:border-zinc-500"
+                        ? "rounded-full bg-[#5BD75B] px-3.5 py-1.5 font-mono text-[13px] font-bold tabular-nums text-[#04140a]"
+                        : "rounded-full border border-[#2e2e33] px-3.5 py-1.5 font-mono text-[13px] font-semibold tabular-nums text-[#d4d4d8] hover:border-zinc-500"
                     }
                   >
                     {t}
@@ -285,7 +283,7 @@ export default function WeekPage() {
                   onChange={(e) => setDraft(e.target.value.toUpperCase())}
                   placeholder="Symbol"
                   aria-label="Symbol"
-                  className="min-w-0 flex-1 bg-transparent text-base font-semibold text-white outline-none placeholder:text-zinc-600"
+                  className="min-w-0 flex-1 bg-transparent font-mono text-base font-semibold tabular-nums text-white outline-none placeholder:font-sans placeholder:text-zinc-600"
                 />
                 <button type="submit" className="whitespace-nowrap rounded-lg bg-[#5BD75B] px-4 py-[9px] text-sm font-bold text-[#04140a] hover:bg-[#4cc44c]">
                   {wallsPending && range === "this_week" ? "Loading..." : "Look Up"}
@@ -298,13 +296,29 @@ export default function WeekPage() {
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5BD75B]">Wall History</div>
-            <h1 className="mt-1 text-[22px] font-bold leading-tight tracking-[-0.02em] sm:text-[28px]">{heading}</h1>
+            <h1 className="mt-1 text-[22px] font-bold leading-tight tracking-[-0.02em] sm:text-[28px]">
+              {!symbol ? (
+                "Wall History"
+              ) : range === "1m" ? (
+                <>
+                  <span className="font-mono tabular-nums">{symbol}</span>
+                  {" · 4-Week Wall History · "}
+                  <span className="font-mono tabular-nums">{dates}</span>
+                </>
+              ) : (
+                <>
+                  <span className="font-mono tabular-nums">{symbol}</span>
+                  {" Wall Band · "}
+                  <span className="font-mono tabular-nums">{dates}</span>
+                </>
+              )}
+            </h1>
             <p className="mt-1.5 max-w-[760px] text-[13px] leading-relaxed text-[#8b8b93]">{copy.blurb}</p>
           </div>
           {range === "this_week" && wallsData?.symbol && (
             <div className="text-right text-[13px] text-[#8b8b93]">
-              <b className="font-semibold text-[#e4e4e7]">{wallsData.symbol}</b>
-              {wallsData.asOf && <div className="mt-[2px] text-[11px] text-[#71717a]">Updated {fmtAsOfET(wallsData.asOf)}</div>}
+              <b className="font-mono font-semibold tabular-nums text-[#e4e4e7]">{wallsData.symbol}</b>
+              {wallsData.asOf && <div className="mt-[2px] font-mono text-[11px] tabular-nums text-[#71717a]">Updated {fmtAsOfET(wallsData.asOf)}</div>}
             </div>
           )}
         </div>
@@ -318,7 +332,9 @@ export default function WeekPage() {
               </div>
             )}
             {!!symbol && wallsPending && !wallsError && (
-              <div className="rounded-2xl border border-[#1f1f23] bg-[#101013] px-6 py-16 text-center text-[#8b8b93]">Loading {symbol}…</div>
+              <div className="rounded-2xl border border-[#1f1f23] bg-[#101013] px-6 py-16 text-center text-[#8b8b93]">
+                Loading <span className="font-mono">{symbol}</span>…
+              </div>
             )}
             {wallsData && (
               <div>
@@ -326,7 +342,15 @@ export default function WeekPage() {
                   <ThisWeekCard closeWeek={closeWeek} symbol={wallsData.symbol || symbol} />
                 ) : (
                   <div className="rounded-2xl border border-[#1f1f23] bg-[#101013] px-6 py-12 text-center text-[#8b8b93]">
-                    {history && !history.anchored ? `No 7:00 AM baseline for ${wallsData.symbol} yet today.` : `No week history for ${wallsData.symbol || symbol} yet.`}
+                    {history && !history.anchored ? (
+                      <>
+                        No 7:00 AM baseline for <span className="font-mono">{wallsData.symbol}</span> yet today.
+                      </>
+                    ) : (
+                      <>
+                        No week history for <span className="font-mono">{wallsData.symbol || symbol}</span> yet.
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -343,7 +367,9 @@ export default function WeekPage() {
             )}
             {histError && <div className="mb-4 rounded-xl border border-[#EF4444]/60 bg-red-950/40 p-4 text-center text-red-300">{histError}</div>}
             {!!symbol && histPending && !histError && (
-              <div className="rounded-2xl border border-[#1f1f23] bg-[#101013] px-6 py-16 text-center text-[#8b8b93]">Loading {copy.name.toLowerCase()} for {symbol}…</div>
+              <div className="rounded-2xl border border-[#1f1f23] bg-[#101013] px-6 py-16 text-center text-[#8b8b93]">
+                Loading {copy.name.toLowerCase()} for <span className="font-mono">{symbol}</span>…
+              </div>
             )}
             {histData && histData.symbol === symbol && (range === "last_week" ? <LastWeekPanel view={histData} symbol={symbol} /> : <MonthPanel view={histData} symbol={symbol} />)}
           </>

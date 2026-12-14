@@ -190,7 +190,7 @@ export default function ChainPage() {
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value.toUpperCase())}
                 placeholder="Enter symbol (e.g. SPY)"
-                className="min-w-0 flex-1 bg-transparent text-base font-semibold text-white outline-none placeholder:text-zinc-600"
+                className="min-w-0 flex-1 bg-transparent font-mono text-base font-semibold tabular-nums text-white outline-none placeholder:font-sans placeholder:text-zinc-600"
               />
               <button
                 type="submit"
@@ -214,7 +214,7 @@ export default function ChainPage() {
                       key={e.date}
                       onClick={() => !on && load(data.symbol, e.date)}
                       disabled={loading}
-                      className={`shrink-0 whitespace-nowrap rounded-[6px] border px-[12px] py-[7px] text-[13px] font-semibold ${
+                      className={`shrink-0 whitespace-nowrap rounded-[6px] border px-[12px] py-[7px] font-mono text-[13px] font-semibold tabular-nums ${
                         on
                           ? "border-[rgba(91,215,91,0.6)] bg-[rgba(91,215,91,0.1)] text-[#5BD75B]"
                           : "border-[#27272b] bg-[#111114] text-[#c4c4cb] hover:border-zinc-500"
@@ -227,8 +227,8 @@ export default function ChainPage() {
                 })}
               </div>
               <div className="ml-auto hidden shrink-0 items-baseline gap-[10px] pl-2 text-[13px] text-[#8b8b93] lg:flex">
-                {data.symbol} spot <b className="text-[22px] font-bold tracking-[-0.02em] text-white">{fmtPx(spot)}</b>
-                {chgText && <span className={`text-[13px] font-semibold ${chgCls}`}>{chgText}</span>}
+                <span className="font-mono">{data.symbol}</span> spot <b className="font-mono text-[22px] font-bold tabular-nums tracking-[-0.02em] text-white">{fmtPx(spot)}</b>
+                {chgText && <span className={`font-mono text-[13px] font-semibold tabular-nums ${chgCls}`}>{chgText}</span>}
               </div>
             </div>
           )}
@@ -249,10 +249,10 @@ export default function ChainPage() {
             {/* Mobile: spot + updated */}
             <div className="mb-3 flex items-baseline justify-between text-[13px] text-[#8b8b93] lg:hidden">
               <span>
-                {data.symbol} spot <b className="ml-1 text-xl font-bold text-white">{fmtPx(spot)}</b>
-                {chgText && <span className={`ml-2 text-[12px] font-semibold ${chgCls}`}>{chgText}</span>}
+                <span className="font-mono">{data.symbol}</span> spot <b className="ml-1 font-mono text-xl font-bold tabular-nums text-white">{fmtPx(spot)}</b>
+                {chgText && <span className={`ml-2 font-mono text-[12px] font-semibold tabular-nums ${chgCls}`}>{chgText}</span>}
               </span>
-              <span className="text-[11px] text-[#71717a]">
+              <span className="font-mono text-[11px] tabular-nums text-[#71717a]">
                 Updated {fmtAsOfET(data.asOf)}
                 {data.source === "unusualwhales" && <span className="ml-1 text-[#F5A524]">&middot; UW backup</span>}
               </span>

@@ -104,9 +104,9 @@ function KpiTile({
   return (
     <article className="rounded-2xl border border-[#1f1f23] bg-[#101013] px-4 py-4 sm:px-5">
       <div className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8b8b93]">{label}</div>
-      <div className="mt-2 text-[26px] font-bold leading-none tracking-[-0.03em] text-white sm:text-[30px]">{value}</div>
-      {from && <div className="mt-1.5 text-[12.5px] text-[#8b8b93]">{from}</div>}
-      <div className="mt-1 text-[12.5px] font-semibold" style={{ color: subColor || "#8b8b93" }}>
+      <div className="mt-2 font-mono text-[26px] font-bold tabular-nums leading-none tracking-[-0.03em] text-white sm:text-[30px]">{value}</div>
+      {from && <div className="mt-1.5 font-mono text-[12.5px] tabular-nums text-[#8b8b93]">{from}</div>}
+      <div className="mt-1 font-mono text-[12.5px] font-semibold tabular-nums" style={{ color: subColor || "#8b8b93" }}>
         {sub}
       </div>
     </article>
@@ -214,7 +214,7 @@ function DayPills({ days, mode }: { days: DayRow[]; mode: "em" | "call" | "put" 
           } else if (!d.archived && d.bar) label = "—";
         }
         return (
-          <div key={d.date} className={`rounded-lg border px-1 py-1.5 text-center ${pillClass(kind)}`}>
+          <div key={d.date} className={`rounded-lg border px-1 py-1.5 text-center font-mono tabular-nums ${pillClass(kind)}`}>
             <div className="text-[9px] font-semibold uppercase tracking-[0.08em] opacity-80">{d.weekday}</div>
             <div className="mt-0.5 text-[10px] font-semibold leading-tight">{label}</div>
           </div>
@@ -256,7 +256,7 @@ function EmCard({ week }: { week: WeekBlock }) {
             <span className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[#101013]" style={{ left: `${x(close)}%` }} title={`Close ${fmtPx(close)}`} />
           )}
         </div>
-        <div className="mt-1 flex justify-between text-[10px] text-[#71717a]">
+        <div className="mt-1 flex justify-between font-mono text-[10px] tabular-nums text-[#71717a]">
           <span>{em != null ? `−EM ${fmtPx(c - em)}` : `Low ${fmtPx(lo)}`}</span>
           <span>Prior {fmtPx(c)}</span>
           <span>{em != null ? `+EM ${fmtPx(c + em)}` : `High ${fmtPx(hi)}`}</span>
@@ -282,12 +282,16 @@ function EmCard({ week }: { week: WeekBlock }) {
       <div className="flex items-start justify-between gap-3">
         <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">Expected move vs realized</div>
         {badge && (
-          <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${week.insideWeekly ? pillClass("inside") : pillClass("outside")}`}>
+          <span className={`shrink-0 rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums ${week.insideWeekly ? pillClass("inside") : pillClass("outside")}`}>
             {badge}
           </span>
         )}
       </div>
-      {c != null && <div className="mt-2 text-[12px] text-[#8b8b93]">Prior Fri close {fmtPx(c)}</div>}
+      {c != null && (
+        <div className="mt-2 text-[12px] text-[#8b8b93]">
+          Prior Fri close <span className="font-mono tabular-nums">{fmtPx(c)}</span>
+        </div>
+      )}
       {track}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Weekly EM" value={em != null && c ? `±${fmtPx(em)}` : NA} sub={em != null && c ? `${((em / c) * 100).toFixed(2)}%` : "Not in archive"} />
@@ -313,10 +317,10 @@ function Stat({ label, value, sub, color }: { label: string; value: string; sub?
   return (
     <div>
       <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#71717a]">{label}</div>
-      <div className="mt-1 text-[13px] font-semibold text-[#f4f4f5]" style={color ? { color } : undefined}>
+      <div className="mt-1 font-mono text-[13px] font-semibold tabular-nums text-[#f4f4f5]" style={color ? { color } : undefined}>
         {value}
       </div>
-      {sub && <div className="text-[11px] text-[#71717a]">{sub}</div>}
+      {sub && <div className="font-mono text-[11px] tabular-nums text-[#71717a]">{sub}</div>}
     </div>
   );
 }
@@ -331,7 +335,7 @@ function HitCard({ week }: { week: WeekBlock }) {
     <section className="rounded-2xl border border-[#1f1f23] bg-[#101013] p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e4e4e7]">Wall hit / hold</div>
-        <span className="text-[12px] font-semibold text-[#a1a1aa]">{summary}</span>
+        <span className="font-mono text-[12px] font-semibold tabular-nums text-[#a1a1aa]">{summary}</span>
       </div>
       <LevelTests name="Call wall" color={CALL} held={week.callHeld} breached={week.callBreached} days={week.days} mode="call" />
       <LevelTests name="Put wall" color={PUT} held={week.putHeld} breached={week.putBreached} days={week.days} mode="put" />
@@ -365,7 +369,7 @@ function LevelTests({
           <i className="h-[3px] w-3.5 rounded-sm" style={{ background: color }} />
           {name}
         </div>
-        <div className="text-[12px] text-[#a1a1aa]">
+        <div className="font-mono text-[12px] tabular-nums text-[#a1a1aa]">
           {tested === 0 ? "Not tested" : `Tested ${tested}× · ${held} held · ${breached} breached`}
         </div>
       </div>
@@ -401,8 +405,8 @@ function EvolutionChart({ weeks, symbol, title }: { weeks: WeekBlock[]; symbol: 
   const narrow = w < 640;
   const H = narrow ? 300 : month ? 460 : 420;
   const pad = narrow
-    ? { l: 34, r: 8, t: month ? 20 : 12, b: month ? 36 : 28 }
-    : { l: 52, r: 96, t: month ? 26 : 14, b: month ? 44 : 32 };
+    ? { l: 42, r: 8, t: month ? 20 : 12, b: month ? 36 : 28 }
+    : { l: 58, r: 112, t: month ? 26 : 14, b: month ? 44 : 32 };
 
   const vals: number[] = [];
   for (const d of slots) {
@@ -537,7 +541,7 @@ function EvolutionChart({ weeks, symbol, title }: { weeks: WeekBlock[]; symbol: 
           className="block max-w-full"
           role="img"
           aria-label={`${symbol} ${title}. White marks are the daily open, high, low and close.`}
-          fontFamily="var(--font-geist-mono), ui-monospace, monospace"
+          fontFamily="var(--font-mono), ui-monospace, monospace"
           onMouseLeave={() => setHover(null)}
         >
           {month &&
@@ -679,7 +683,7 @@ function HoverReadout({ day }: { day: DayRow }) {
   const hit = (name: string, h: Hit | null) => (h === "held" || h === "breached" ? `${name} ${h}` : null);
   const bits = [hit("Call", day.callHit), hit("Put", day.putHit)].filter(Boolean);
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
       <b className="text-[#f4f4f5]">
         {day.weekday} {mmdd(day.date)}
       </b>
@@ -704,7 +708,7 @@ function LevelCell({ pair }: { pair: LevelPair | null }) {
       <div className="text-[#e4e4e7]">
         {fmtLvl(pair.open)} <span className="text-[#52525b]">→</span> {fmtLvl(pair.close)}
       </div>
-      <div className="text-[11px] font-semibold" style={{ color: tone(d) }}>
+      <div className="font-mono text-[11px] font-semibold tabular-nums" style={{ color: tone(d) }}>
         {round2(d) === 0 ? "unchanged" : signed(d, Number.isInteger(round2(d)) ? 0 : 2)}
       </div>
     </div>
@@ -729,7 +733,7 @@ function HitLine({ name, hit }: { name: string; hit: Hit | null }) {
   return (
     <div className="flex items-center gap-1.5">
       <span className="w-6 text-[10px] font-semibold text-[#71717a]">{name}</span>
-      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${pillClass(kind)}`}>{label}</span>
+      <span className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${pillClass(kind)}`}>{label}</span>
     </div>
   );
 }
@@ -742,7 +746,7 @@ function DayTable({ week }: { week: WeekBlock }) {
         <div className="text-[11px] text-[#71717a]">{week.label} · 7 AM – 4 PM ET</div>
       </div>
       <div className="overflow-x-auto overscroll-x-contain">
-        <table className="w-full min-w-[920px] border-collapse text-left text-[12.5px]">
+        <table className="w-full min-w-[960px] border-collapse text-left text-[12.5px]">
           <thead>
             <tr className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#71717a]">
               {["Day", "Open → close", "Low → high", "Call wall 7 AM → 4 PM", "Put wall 7 AM → 4 PM", "HVL", "Daily EM", "Realized vs EM", "Hit / hold"].map((h) => (
@@ -752,7 +756,7 @@ function DayTable({ week }: { week: WeekBlock }) {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="font-mono tabular-nums">
             {week.days.map((d) => (
               <tr key={d.date} className="border-t border-[#1a1a1e]">
                 <th scope="row" className="whitespace-nowrap px-3 py-2.5 pl-5 text-left font-semibold text-[#f4f4f5]">
@@ -797,7 +801,7 @@ function DayTable({ week }: { week: WeekBlock }) {
                     <span className="text-[#52525b]">{NA}</span>
                   ) : (
                     <>
-                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${d.insideEm ? pillClass("inside") : pillClass("outside")}`}>
+                      <span className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${d.insideEm ? pillClass("inside") : pillClass("outside")}`}>
                         {d.insideEm ? "Inside" : "Outside"}
                       </span>
                       <div className="mt-1 text-[11px] text-[#a1a1aa]">
@@ -834,7 +838,7 @@ function WeekTable({ weeks }: { weeks: WeekBlock[] }) {
         <div className="text-[11px] text-[#71717a]">Mon 7 AM → Fri 4 PM ET</div>
       </div>
       <div className="overflow-x-auto overscroll-x-contain">
-        <table className="w-full min-w-[980px] border-collapse text-left text-[12.5px]">
+        <table className="w-full min-w-[1040px] border-collapse text-left text-[12.5px]">
           <thead>
             <tr className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#71717a]">
               {["Week", "Mon open → Fri close", "Call wall Mon → Fri", "Put wall Mon → Fri", "HVL Mon → Fri", "Weekly EM", "Realized range", "EM result", "Hit / hold"].map((h) => (
@@ -844,7 +848,7 @@ function WeekTable({ weeks }: { weeks: WeekBlock[] }) {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="font-mono tabular-nums">
             {weeks.map((w) => {
               const result = emResult(w);
               const move = w.monOpen != null && w.friClose != null ? w.friClose - w.monOpen : null;
@@ -854,7 +858,7 @@ function WeekTable({ weeks }: { weeks: WeekBlock[] }) {
                   <th scope="row" className="whitespace-nowrap px-3 py-3 pl-5 text-left">
                     <div className="font-semibold text-[#f4f4f5]">Week {w.index}</div>
                     <div className="text-[11px] font-medium text-[#71717a]">{prettyRange(w.monday, w.friday)}</div>
-                    {w.isCurrent && <div className="mt-1 inline-block whitespace-nowrap rounded-full bg-[#5BD75B]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#5BD75B]">This week</div>}
+                    {w.isCurrent && <div className="mt-1 inline-block whitespace-nowrap rounded-full bg-[#5BD75B]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#5BD75B]">This week</div>}
                   </th>
                   <td className="whitespace-nowrap px-3 py-3">
                     {move == null || pct == null ? (
@@ -897,7 +901,7 @@ function WeekTable({ weeks }: { weeks: WeekBlock[] }) {
                     )}
                   </td>
                   <td className="px-3 py-3">
-                    <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${pillClass(result.kind)}`}>{result.label}</span>
+                    <span className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${pillClass(result.kind)}`}>{result.label}</span>
                     <div className="mt-1 text-[11px] text-[#a1a1aa]">{w.dailyWithEm ? `${w.dailyKept}/${w.dailyWithEm} daily EM kept` : "No daily EM archive"}</div>
                   </td>
                   <td className="px-3 py-3 pr-5">
@@ -952,8 +956,8 @@ function RateCard({
   return (
     <article className="rounded-2xl border border-[#1f1f23] bg-[#101013] px-4 py-4 sm:px-5">
       <div className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8b8b93]">{label}</div>
-      <div className="mt-2 text-[30px] font-bold leading-none tracking-[-0.03em] text-white">{pct == null ? NA : `${pct}%`}</div>
-      <div className="mt-1 text-[13px] text-[#a1a1aa]">{total > 0 ? `${held} of ${total}` : empty}</div>
+      <div className="mt-2 font-mono text-[30px] font-bold tabular-nums leading-none tracking-[-0.03em] text-white">{pct == null ? NA : `${pct}%`}</div>
+      <div className="mt-1 font-mono text-[13px] tabular-nums text-[#a1a1aa]">{total > 0 ? `${held} of ${total}` : empty}</div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#1c1c20]">
         <div className="h-full rounded-full" style={{ width: `${pct ?? 0}%`, background: bar }} />
       </div>

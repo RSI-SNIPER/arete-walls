@@ -91,7 +91,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
 
   const narrow = w < 560;
   const H = narrow ? 300 : 460;
-  const pad = narrow ? { l: 38, r: 10, t: 14, b: 28 } : { l: 52, r: 118, t: 18, b: 34 };
+  const pad = narrow ? { l: 46, r: 10, t: 14, b: 28 } : { l: 60, r: 132, t: 18, b: 34 };
   const fs = narrow ? 10 : 12;
   const monday = chart.monday;
   const days = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
@@ -192,7 +192,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
   const tile = (label: string, value: React.ReactNode) => (
     <div className="border-l border-[#1a1a1e] px-5 sm:px-[22px] py-3 first:border-l-0 max-sm:[&:nth-child(odd)]:border-l-0 max-sm:[&:nth-child(n+3)]:border-t max-sm:border-t-[#1a1a1e]">
       <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">{label}</div>
-      <div className="mt-[6px] text-[16px] sm:text-[18px] font-bold leading-tight text-[#f4f4f5]">{value}</div>
+      <div className="mt-[6px] font-mono text-[16px] font-bold tabular-nums leading-tight text-[#f4f4f5] sm:text-[18px]">{value}</div>
     </div>
   );
   const arrow = <span className="mx-1 font-normal text-[#71717a]">&rarr;</span>;
@@ -205,7 +205,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
           <Chip color={COLORS.callWall} label="Call Wall" />
           <Chip color={COLORS.putWall} label="Put Wall" />
           <Chip color={COLORS.gammaFlip} label="Gamma Flip" dashed />
-          <span className="inline-flex items-center gap-[7px] rounded-full border border-[#2a2a30] bg-[#16161a] px-[11px] py-[3px] text-[12px] text-[#e4e4e7]">
+          <span className="inline-flex items-center gap-[7px] rounded-full border border-[#2a2a30] bg-[#16161a] px-[11px] py-[3px] font-mono text-[12px] tabular-nums text-[#e4e4e7]">
             <span className="inline-block h-[10px] w-[14px] rounded-[2px] border border-[#5BD75B55]" style={{ background: "linear-gradient(#5BD75B66,#EF444466)" }} />
             Put&ndash;Call band
           </span>
@@ -213,7 +213,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
             type="button"
             aria-pressed={showNg}
             onClick={() => setShowNg((v) => !v)}
-            className={`inline-flex items-center gap-[7px] rounded-full border px-[11px] py-[3px] text-[12px] transition-colors ${showNg ? "border-[#22d3ee]/60 bg-[#22d3ee]/10 text-[#e4e4e7]" : "border-dashed border-[#2a2a30] bg-transparent text-[#71717a] hover:text-[#a1a1aa]"}`}
+            className={`inline-flex items-center gap-[7px] rounded-full border px-[11px] py-[3px] font-mono text-[12px] tabular-nums transition-colors ${showNg ? "border-[#22d3ee]/60 bg-[#22d3ee]/10 text-[#e4e4e7]" : "border-dashed border-[#2a2a30] bg-transparent text-[#71717a] hover:text-[#a1a1aa]"}`}
           >
             <span className="inline-block h-[3px] w-[8px] rounded-sm" style={{ background: COLORS.netGexPos, opacity: showNg ? 1 : 0.45 }} />
             <span className="inline-block h-[3px] w-[8px] rounded-sm" style={{ background: COLORS.netGexNeg, opacity: showNg ? 1 : 0.45 }} />
@@ -224,7 +224,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
       </div>
 
       <div ref={wrapRef} className="px-1 sm:px-[14px] pt-1">
-        <svg viewBox={`0 0 ${w} ${H}`} width={w} height={H} className="block max-w-full" fontFamily="var(--font-geist-mono), ui-monospace, monospace" role="img" aria-label={`${symbol} week chart: put wall to call wall band, price, gamma flip`}>
+        <svg viewBox={`0 0 ${w} ${H}`} width={w} height={H} className="block max-w-full" fontFamily="var(--font-mono), ui-monospace, monospace" role="img" aria-label={`${symbol} week chart: put wall to call wall band, price, gamma flip`}>
           <defs>
             <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor="#5BD75B" stopOpacity="0.20" />
@@ -296,7 +296,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
       {/* move details: tap a ring (phone) or hover/click (desktop) */}
       <div className="min-h-[34px] px-5 sm:px-[22px] pb-2 pt-1 text-[12.5px]">
         {sel && selMove ? (
-          <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[#2a2a30] bg-[#16161a] px-3 py-[5px]">
+          <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[#2a2a30] bg-[#16161a] px-3 py-[5px] font-mono tabular-nums">
             <b style={{ color: COLORS[sel.key] }}>{NAMES[sel.key]}</b>
             <span className="text-[#a1a1aa]">{whenOf(selMove.d, selMove.m)} ET{selMove.kind === "overnight" ? " (vs prior close)" : ""}</span>
             <span>
@@ -329,10 +329,14 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
       <div className="border-t border-[#1f1f23]">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-5 sm:px-[22px] pb-1 pt-[10px] text-[11px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">
           <span>Major moves</span>
-          <span className="text-[11px] font-normal normal-case tracking-normal text-[#71717a]">ring on the chart = move of {(chart.minPct * 100).toFixed(1)}%+ of spot</span>
+          <span className="text-[11px] font-normal normal-case tracking-normal text-[#71717a]">
+            ring on the chart = move of <span className="font-mono tabular-nums">{(chart.minPct * 100).toFixed(1)}%</span>+ of spot
+          </span>
         </div>
         {majors.length === 0 ? (
-          <div className="px-5 sm:px-[22px] pb-3 pt-1 text-[13px] text-[#8b8b93]">No {symbol} level has moved {(chart.minPct * 100).toFixed(1)}% of spot or more since {startDay}.</div>
+          <div className="px-5 sm:px-[22px] pb-3 pt-1 text-[13px] text-[#8b8b93]">
+            No <span className="font-mono">{symbol}</span> level has moved <span className="font-mono tabular-nums">{(chart.minPct * 100).toFixed(1)}%</span> of spot or more since {startDay}.
+          </div>
         ) : (
           <div className="flex flex-wrap gap-2 px-5 sm:px-[22px] pb-4 pt-2">
             {majors.map((m) => {
@@ -342,7 +346,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
                   type="button"
                   key={`${m.key}-${m.i}`}
                   onClick={() => setSel(isSel ? null : { key: m.key, i: m.i })}
-                  className={`inline-flex items-center gap-[7px] rounded-lg border px-[10px] py-[4px] text-[12.5px] text-[#e4e4e7] ${isSel ? "border-white/60 bg-[#1f1f25]" : "border-[#2a2a30] bg-[#16161a]"}`}
+                  className={`inline-flex items-center gap-[7px] rounded-lg border px-[10px] py-[4px] font-mono text-[12.5px] tabular-nums text-[#e4e4e7] ${isSel ? "border-white/60 bg-[#1f1f25]" : "border-[#2a2a30] bg-[#16161a]"}`}
                 >
                   <i className="h-2 w-2 rounded-full" style={{ background: COLORS[m.key] }} />
                   {NAMES[m.key]} <b style={{ color: dcol(m.delta) }}>{sgn(m.delta)}</b>
@@ -359,7 +363,7 @@ export function WeekBand({ chart, symbol }: { chart: WeekChart; symbol: string }
 
 function Chip({ color, label, dashed, dim }: { color: string; label: string; dashed?: boolean; dim?: boolean }) {
   return (
-    <span className={`inline-flex items-center gap-[7px] rounded-full border border-[#2a2a30] bg-[#16161a] px-[11px] py-[3px] text-[12px] ${dim ? "text-[#71717a]" : "text-[#e4e4e7]"}`}>
+    <span className={`inline-flex items-center gap-[7px] rounded-full border border-[#2a2a30] bg-[#16161a] px-[11px] py-[3px] font-mono text-[12px] tabular-nums ${dim ? "text-[#71717a]" : "text-[#e4e4e7]"}`}>
       <span className="inline-block h-[3px] w-[14px] rounded-sm" style={dashed ? { background: `repeating-linear-gradient(90deg,${color} 0 4px,transparent 4px 6px)` } : { background: color }} />
       {label}
     </span>
@@ -379,7 +383,7 @@ export function ThisWeekCard({ closeWeek, symbol }: { closeWeek?: CloseWeek | nu
           This Week
         </div>
         <span className="text-[11px] text-[#71717a]">
-          Since {startLabel} baseline &middot; major move = {(c.minPct * 100).toFixed(1)}%+ of spot (${fmtStrike(Math.round(c.threshold * 100) / 100)})
+          Since {startLabel} baseline &middot; major move = <span className="font-mono tabular-nums">{(c.minPct * 100).toFixed(1)}%+ of spot (${fmtStrike(Math.round(c.threshold * 100) / 100)})</span>
           {c.barsSource ? ` \u00B7 price ${c.barsSource === "polygon" ? "Polygon" : "Unusual Whales"} 15m` : ""}
         </span>
       </div>

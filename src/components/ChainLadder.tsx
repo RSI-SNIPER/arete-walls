@@ -34,7 +34,7 @@ const toneCls: Record<Tone, string> = {
 };
 function PillTag({ p }: { p: Pill }) {
   return (
-    <span className={`inline-block whitespace-nowrap rounded-[3px] border px-[6px] text-[10px] font-semibold leading-[15px] tracking-[0.02em] ${toneCls[p.tone]}`}>
+    <span className={`inline-block whitespace-nowrap rounded-[3px] border px-[6px] font-mono text-[10px] font-semibold tabular-nums leading-[15px] tracking-[0.02em] ${toneCls[p.tone]}`}>
       {p.label}
     </span>
   );
@@ -53,8 +53,8 @@ const AMBER = "245,165,36";
 
 // ---- layout ----------------------------------------------------------------
 // rail | calls: GEX IV Bid Ask Vol OI | strike | puts: OI Vol Bid Ask IV GEX   (phones: GEX IV OI | strike | OI IV GEX)
-const GRID = "grid grid-cols-[6px_repeat(3,minmax(0,1fr))_84px_repeat(3,minmax(0,1fr))] sm:grid-cols-[8px_repeat(6,minmax(0,1fr))_minmax(0,5fr)_repeat(6,minmax(0,1fr))]";
-const GROUP_GRID = "grid grid-cols-[6px_minmax(0,3fr)_84px_minmax(0,3fr)] sm:grid-cols-[8px_minmax(0,6fr)_minmax(0,5fr)_minmax(0,6fr)]";
+const GRID = "grid grid-cols-[6px_repeat(3,minmax(0,1fr))_108px_repeat(3,minmax(0,1fr))] sm:grid-cols-[8px_repeat(6,minmax(0,1fr))_minmax(0,5fr)_repeat(6,minmax(0,1fr))]";
+const GROUP_GRID = "grid grid-cols-[6px_minmax(0,3fr)_108px_minmax(0,3fr)] sm:grid-cols-[8px_minmax(0,6fr)_minmax(0,5fr)_minmax(0,6fr)]";
 const HIDE_SM = "hidden sm:flex";
 const cellBase = "flex h-[23px] items-center justify-end border-b border-[#17171b] px-1 sm:px-2 text-[11px] sm:text-[12px]";
 const thBase = "px-1 sm:px-2 py-[6px] text-right text-[9.5px] sm:text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#8b8b93]";
@@ -195,11 +195,11 @@ export default function ChainLadder({ data, em }: { data: any; em: Em }) {
         </div>
 
         <div className="flex min-h-[23px] items-center border-x border-b border-[#232328] border-b-[#17171b] bg-[#0d0d10] px-[6px]">
-          <div className="w-full sm:grid sm:grid-cols-[1fr_46px_1fr] sm:items-center sm:gap-[6px]">
+          <div className="w-full sm:grid sm:grid-cols-[1fr_3.25rem_1fr] sm:items-center sm:gap-[6px]">
             <div className="hidden flex-wrap justify-end gap-1 sm:flex">
               {L.map((x) => <PillTag key={x.label} p={x} />)}
             </div>
-            <div className="text-center text-[12.5px] font-bold text-white">{k}</div>
+            <div className="text-center font-mono text-[12.5px] font-bold tabular-nums text-white">{k}</div>
             <div className="hidden flex-wrap justify-start gap-1 sm:flex">
               {R.map((x) => <PillTag key={x.label} p={x} />)}
             </div>
@@ -234,10 +234,10 @@ export default function ChainLadder({ data, em }: { data: any; em: Em }) {
 
   return (
     <>
-      <div className="overflow-hidden rounded-[6px] border border-[#232328] bg-[#0b0b0e] font-mono">
+      <div className="overflow-hidden rounded-[6px] border border-[#232328] bg-[#0b0b0e] font-mono tabular-nums">
         {/* Panel header line */}
         <div className="flex flex-col gap-1 border-b border-[#232328] bg-[#101014] px-[14px] py-[9px] text-[12px] lg:flex-row lg:items-center lg:justify-between">
-          <div className="whitespace-nowrap">
+          <div className="whitespace-normal sm:whitespace-nowrap">
             <b className="tracking-[0.06em] text-[#F5A524]">{data.symbol} CHAIN</b>
             <span className="text-[#d4d4d8]">
               {" \u00B7 "}
@@ -290,7 +290,7 @@ export default function ChainLadder({ data, em }: { data: any; em: Em }) {
       </div>
 
       {/* Legend */}
-      <div className="mt-[10px] flex flex-wrap items-center gap-x-[22px] gap-y-2 font-mono text-[11px] text-[#8b8b93]">
+      <div className="mt-[10px] flex flex-wrap items-center gap-x-[22px] gap-y-2 font-mono text-[11px] tabular-nums text-[#8b8b93]">
         <span>
           <i className="mr-[6px] inline-block h-2 w-[22px] rounded-[2px] align-[-1px]" style={{ background: "rgba(245,165,36,0.75)" }} />
           Daily expected move band
@@ -310,7 +310,7 @@ export default function ChainLadder({ data, em }: { data: any; em: Em }) {
           <span className="flex flex-wrap items-center gap-[6px]">
             Walls outside this window:
             {outside.map((o) => (
-              <span key={o.label} className={`inline-block rounded-[3px] border px-[6px] text-[10px] font-semibold leading-[15px] ${toneCls[o.tone]}`}>
+              <span key={o.label} className={`inline-block rounded-[3px] border px-[6px] font-mono text-[10px] font-semibold tabular-nums leading-[15px] ${toneCls[o.tone]}`}>
                 {o.label} {o.k}
               </span>
             ))}
@@ -327,7 +327,7 @@ function MarkerLine({ m }: { m: { kind: "spot" | "dEm" | "wEm"; value: number; l
     return (
       <div aria-label="spot" className="relative h-5 bg-[#0b0b0e]">
         <div className="absolute inset-x-0 top-1/2 border-t border-white/85" />
-        <span className="absolute left-1/2 top-1/2 z-[3] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[3px] bg-white px-[9px] py-[1px] text-[11px] font-bold text-[#09090b]">
+        <span className="absolute left-1/2 top-1/2 z-[3] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[3px] bg-white px-[9px] py-[1px] font-mono text-[11px] font-bold tabular-nums text-[#09090b]">
           {m.label}
         </span>
       </div>
