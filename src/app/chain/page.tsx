@@ -142,22 +142,22 @@ export default function ChainPage() {
   return (
     <div className="min-h-screen bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
       {/* Header */}
-      <header className="grid h-[68px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-[#1c1c20] px-4 sm:grid-cols-[1fr_auto_1fr] sm:px-10">
-        <div className="flex min-w-0 items-center gap-3">
-          <HelmetLogo className="h-9 w-9 shrink-0 sm:h-[38px] sm:w-[38px]" />
+      <header className="grid h-[68px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-[#1c1c20] px-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-10">
+        <div className="flex shrink-0 items-center gap-2 sm:min-w-0 sm:gap-3">
+          <HelmetLogo className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
           <div className="min-w-0">
-            <div className="truncate text-base font-bold leading-none tracking-[-0.01em] sm:text-[22px]">Alpha Chasers</div>
+            <div className="whitespace-nowrap text-[15px] font-bold leading-none tracking-[-0.03em] sm:truncate sm:text-[22px] sm:tracking-[-0.01em]">Alpha Chasers</div>
             <div className="mt-[5px] hidden whitespace-nowrap text-[9px] font-medium tracking-[0.18em] text-[#8b8b93] sm:block sm:text-[10.5px] sm:tracking-[0.24em]">
               OPTIONS WALL FINDER &bull; V3
             </div>
           </div>
         </div>
-        <nav className="flex justify-center gap-3 text-[13px] font-medium sm:gap-7 sm:text-sm">
-          <Link href="/" className="whitespace-nowrap border-b-2 border-transparent py-6 text-[#8b8b93] hover:text-[#e4e4e7]">
+        <nav className="flex min-w-0 justify-center gap-2 overflow-x-auto text-[11px] font-medium [-ms-overflow-style:none] [scrollbar-width:none] sm:gap-7 sm:text-sm [&::-webkit-scrollbar]:hidden">
+          <Link href="/" className="shrink-0 whitespace-nowrap border-b-2 border-transparent py-6 text-[#8b8b93] hover:text-[#e4e4e7]">
             Walls
           </Link>
-          <span className="whitespace-nowrap border-b-2 border-[#5BD75B] py-6 text-[#f4f4f5]">Walls Chain</span>
-          <Link href="/week" className="whitespace-nowrap border-b-2 border-transparent py-6 text-[#8b8b93] hover:text-[#e4e4e7]">
+          <span className="shrink-0 whitespace-nowrap border-b-2 border-[#5BD75B] py-6 text-[#f4f4f5]">Walls Chain</span>
+          <Link href="/week" className="shrink-0 whitespace-nowrap border-b-2 border-transparent py-6 text-[#8b8b93] hover:text-[#e4e4e7]">
             Wall History
           </Link>
         </nav>
@@ -203,9 +203,9 @@ export default function ChainPage() {
           </form>
 
           {data && (
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="mr-1 hidden text-xs font-semibold uppercase tracking-[0.08em] text-[#8b8b93] sm:inline">Expiration</span>
-              <div className="flex min-w-0 gap-2 overflow-x-auto pb-1 lg:pb-0">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="mr-0.5 hidden shrink-0 text-xs font-semibold uppercase tracking-[0.08em] text-[#8b8b93] sm:inline">Expiration</span>
+              <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {data.expirations.map((e: any) => {
                   const on = e.date === data.exp;
                   const lab = dteLabel(e);
@@ -214,7 +214,7 @@ export default function ChainPage() {
                       key={e.date}
                       onClick={() => !on && load(data.symbol, e.date)}
                       disabled={loading}
-                      className={`shrink-0 whitespace-nowrap rounded-[6px] border px-[12px] py-[7px] font-mono text-[13px] font-semibold tabular-nums ${
+                      className={`shrink-0 whitespace-nowrap rounded-[6px] border px-1.5 py-1.5 font-mono text-[12px] font-semibold tabular-nums sm:text-[13px] ${
                         on
                           ? "border-[rgba(91,215,91,0.6)] bg-[rgba(91,215,91,0.1)] text-[#5BD75B]"
                           : "border-[#27272b] bg-[#111114] text-[#c4c4cb] hover:border-zinc-500"
@@ -247,12 +247,12 @@ export default function ChainPage() {
         {data && (
           <>
             {/* Mobile: spot + updated */}
-            <div className="mb-3 flex items-baseline justify-between text-[13px] text-[#8b8b93] lg:hidden">
-              <span>
-                <span className="font-mono">{data.symbol}</span> spot <b className="ml-1 font-mono text-xl font-bold tabular-nums text-white">{fmtPx(spot)}</b>
-                {chgText && <span className={`ml-2 font-mono text-[12px] font-semibold tabular-nums ${chgCls}`}>{chgText}</span>}
+            <div className="mb-3 flex items-baseline justify-between gap-2 text-[12px] text-[#8b8b93] lg:hidden">
+              <span className="whitespace-nowrap">
+                <span className="font-mono">{data.symbol}</span> spot <b className="ml-1 font-mono text-base font-bold tabular-nums text-white">{fmtPx(spot)}</b>
+                {chgText && <span className={`ml-1.5 font-mono text-[11px] font-semibold tabular-nums tracking-[-0.02em] ${chgCls}`}>{chgText}</span>}
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-[#71717a]">
+              <span className="whitespace-nowrap font-mono text-[10px] tabular-nums tracking-[-0.02em] text-[#71717a]">
                 Updated {fmtAsOfET(data.asOf)}
                 {data.source === "unusualwhales" && <span className="ml-1 text-[#F5A524]">&middot; UW backup</span>}
               </span>

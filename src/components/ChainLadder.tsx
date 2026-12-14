@@ -316,7 +316,7 @@ export default function ChainLadder({ data, em }: { data: any; em: Em }) {
             ))}
           </span>
         )}
-        <span className="sm:ml-auto">{NA} = no data from Polygon</span>
+        <span className="sm:ml-auto">{NA} = no data</span>
       </div>
     </>
   );

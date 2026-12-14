@@ -707,31 +707,31 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
       {/* Header */}
-      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[#1c1c20] px-4 sm:px-10 h-[68px]">
-        <div className="flex items-center gap-3 min-w-0">
-          <HelmetLogo className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0" />
+      <header className="grid h-[68px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-[#1c1c20] px-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-10">
+        <div className="flex shrink-0 items-center gap-2 sm:min-w-0 sm:gap-3">
+          <HelmetLogo className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
           <div className="min-w-0">
-            <div className="truncate text-xl sm:text-[22px] font-bold leading-none tracking-[-0.01em]">Alpha Chasers</div>
+            <div className="whitespace-nowrap text-[15px] font-bold leading-none tracking-[-0.03em] sm:truncate sm:text-[22px] sm:tracking-[-0.01em]">Alpha Chasers</div>
             <div className="mt-[5px] hidden whitespace-nowrap text-[9px] font-medium tracking-[0.18em] text-[#8b8b93] sm:block sm:text-[10.5px] sm:tracking-[0.24em]">
               OPTIONS WALL FINDER &bull; V3
             </div>
           </div>
         </div>
-        <nav className="flex justify-center gap-3 text-[13px] font-medium sm:gap-7 sm:text-sm">
-          <Link href="/chain" className="whitespace-nowrap text-[#d4d4d8] hover:text-[#5BD75B]">
+        <nav className="flex min-w-0 justify-center gap-2 overflow-x-auto text-[12px] font-medium [-ms-overflow-style:none] [scrollbar-width:none] sm:gap-7 sm:text-sm [&::-webkit-scrollbar]:hidden">
+          <Link href="/chain" className="shrink-0 whitespace-nowrap text-[#d4d4d8] hover:text-[#5BD75B]">
             Walls Chain
           </Link>
-          <Link href={`/week${data?.symbol ? `?symbol=${encodeURIComponent(data.symbol)}` : ""}`} className="whitespace-nowrap text-[#d4d4d8] hover:text-[#5BD75B]">
+          <Link href={`/week${data?.symbol ? `?symbol=${encodeURIComponent(data.symbol)}` : ""}`} className="shrink-0 whitespace-nowrap text-[#d4d4d8] hover:text-[#5BD75B]">
             Wall History
           </Link>
         </nav>
         <div className="flex justify-end">
           <button
             onClick={handleLock}
-            className="flex items-center gap-[7px] rounded-[9px] border border-[#2e2e33] px-3 py-[7px] text-[13px] font-medium text-[#e4e4e7] hover:border-zinc-400"
+            className="flex items-center gap-[7px] rounded-[9px] border border-[#2e2e33] px-2.5 py-[7px] text-[13px] font-medium text-[#e4e4e7] hover:border-zinc-400 sm:px-3"
           >
             <LockIcon className="w-[13px] h-[13px]" />
-            Lock
+            <span className="hidden sm:inline">Lock</span>
           </button>
         </div>
       </header>
@@ -800,7 +800,7 @@ export default function Home() {
                   <div>
                     <div className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#8b8b93]">Regime</div>
                     <div>
-                      <span className={`mt-2 inline-flex max-w-full items-center rounded-full border px-[13px] py-[5px] font-mono text-[15px] font-semibold tabular-nums ${regimeCls}`}>
+                      <span className={`mt-2 inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 font-mono text-[13px] font-semibold tabular-nums tracking-[-0.03em] ${regimeCls}`}>
                         {regime}
                       </span>
                     </div>
