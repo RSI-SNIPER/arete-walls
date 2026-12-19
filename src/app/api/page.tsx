@@ -50,7 +50,7 @@ export default function Home() {
 
   if (!unlocked) {
     return (
-      <div className="min-h-screen bg-[#0b0f19] text-white flex items-center justify-center">
+      <div className="flex flex-1 items-center justify-center bg-[#0b0f19] text-white">
         <div className="w-full max-w-sm text-center">
           <div className="w-12 h-12 bg-emerald-500 rounded-xl flex items-center justify-center text-black font-bold text-2xl mx-auto mb-6">A</div>
           <h1 className="text-2xl font-bold mb-2">Arete Walls</h1>
@@ -64,7 +64,7 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-white">
+    <div className="flex flex-1 flex-col bg-[#0b0f19] text-white">
       <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center text-black font-bold">A</div>

@@ -195,7 +195,7 @@ export default function WeekPage() {
   const dates = rangeLabel(range);
   const copy = RANGE_COPY[range];
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
+    <div className="flex flex-1 flex-col overflow-x-hidden bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
       <header className="flex h-[68px] items-center gap-2 overflow-hidden border-b border-[#1c1c20] px-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-10">
         <div className="flex shrink-0 items-center gap-2 sm:min-w-0 sm:gap-3">
           <HelmetLogo className="h-8 w-8 shrink-0 sm:h-[38px] sm:w-[38px]" />

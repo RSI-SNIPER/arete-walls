@@ -140,7 +140,7 @@ export default function ChainPage() {
     chg === null || chgPct === null ? "" : `${chg >= 0 ? "+" : "\u2212"}${Math.abs(chg).toFixed(2)} (${chgPct >= 0 ? "+" : "\u2212"}${Math.abs(chgPct).toFixed(2)}%)`;
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
+    <div className="flex flex-1 flex-col bg-[#09090b] text-[#f4f4f5] [font-variant-numeric:tabular-nums]">
       {/* Header */}
       <header className="grid h-[68px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-[#1c1c20] px-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-10">
         <div className="flex shrink-0 items-center gap-2 sm:min-w-0 sm:gap-3">

@@ -79,7 +79,7 @@ export function GateScreen({
   onSubmit: (e: React.FormEvent) => void;
 }) {
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center p-6">
+    <div className="flex flex-1 items-center justify-center bg-[#0a0a0a] p-6 text-white">
       <form onSubmit={onSubmit} className="bg-[#111] p-8 rounded-2xl border border-zinc-800 w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
           <HelmetLogo className="w-20 h-20" />
