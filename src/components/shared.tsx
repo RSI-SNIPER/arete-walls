@@ -1,12 +1,11 @@
 "use client";
 
 // Pieces shared by the Walls page (/) and the Walls Chain page (/chain):
-// logo, icons, the password gate, and the "Updated hh:mm:ss ET" formatter.
+// logo, icons, the login gate, and the "Updated hh:mm:ss ET" formatter.
 
 import { useEffect, useState } from "react";
-
-export const PASSWORD = "arete2026";
-const STORAGE_KEY = "arete-unlocked";
+import { TermsDialog } from "@/components/TermsDialog";
+import { TERMS_TITLE, TERMS_VERSION } from "@/lib/terms";
 
 export function HelmetLogo({ className = "w-12 h-12" }: { className?: string }) {
   return (
@@ -38,49 +37,93 @@ export function SearchIcon() {
   );
 }
 
-// Password gate state (client-side, same localStorage flag as before).
-export function useGate() {
+export type GateState = {
+  unlocked: boolean;
+  password: string;
+  setPassword: (v: string) => void;
+  accepted: boolean;
+  setAccepted: (v: boolean) => void;
+  error: string;
+  submitting: boolean;
+  unlock: (e: React.FormEvent) => void;
+  lock: () => void;
+};
+
+export function useGate(): GateState {
   const [unlocked, setUnlocked] = useState(false);
   const [password, setPassword] = useState("");
+  const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (localStorage.getItem(STORAGE_KEY) === "true") setUnlocked(true);
+    let cancelled = false;
+    fetch("/api/session", { cache: "no-store" })
+      .then(async (res) => {
+        const json = (await res.json()) as { authenticated?: boolean; termsVersion?: string };
+        if (!cancelled && json.authenticated && json.termsVersion === TERMS_VERSION) {
+          setUnlocked(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const unlock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (password === PASSWORD) {
-      setUnlocked(true);
-      localStorage.setItem(STORAGE_KEY, "true");
-      setError("");
-    } else {
-      setError("Wrong password");
-    }
+    if (!accepted || submitting) return;
+    setSubmitting(true);
+    setError("");
+    fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        password,
+        accepted: true,
+        termsVersion: TERMS_VERSION,
+      }),
+    })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) throw new Error(json.error || "Login failed");
+        setUnlocked(true);
+        setPassword("");
+        setAccepted(false);
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : "Login failed");
+      })
+      .finally(() => setSubmitting(false));
   };
 
   const lock = () => {
+    fetch("/api/logout", { method: "POST" }).catch(() => {});
     setUnlocked(false);
-    localStorage.removeItem(STORAGE_KEY);
+    setAccepted(false);
+    setPassword("");
   };
 
-  return { unlocked, password, setPassword, error, unlock, lock };
+  return {
+    unlocked,
+    password,
+    setPassword,
+    accepted,
+    setAccepted,
+    error,
+    submitting,
+    unlock,
+    lock,
+  };
 }
 
-export function GateScreen({
-  password,
-  setPassword,
-  error,
-  onSubmit,
-}: {
-  password: string;
-  setPassword: (v: string) => void;
-  error: string;
-  onSubmit: (e: React.FormEvent) => void;
-}) {
+export function GateScreen({ gate }: { gate: GateState }) {
+  const [termsOpen, setTermsOpen] = useState(false);
+
   return (
     <div className="flex flex-1 items-center justify-center bg-[#0a0a0a] p-6 text-white">
-      <form onSubmit={onSubmit} className="bg-[#111] p-8 rounded-2xl border border-zinc-800 w-full max-w-sm">
+      <form onSubmit={gate.unlock} className="bg-[#111] p-8 rounded-2xl border border-zinc-800 w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
           <HelmetLogo className="w-20 h-20" />
           <h1 className="mt-3 text-3xl font-bold">Alpha Chasers</h1>
@@ -88,17 +131,43 @@ export function GateScreen({
         </div>
         <input
           type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          name="password"
+          autoComplete="current-password"
+          value={gate.password}
+          onChange={(e) => gate.setPassword(e.target.value)}
           placeholder="Password"
           className="w-full px-4 py-3 bg-[#0a0a0a] text-white rounded-xl border border-zinc-700 focus:outline-none focus:border-[#5BD75B]"
           autoFocus
         />
-        {error && <p className="text-[#EF4444] text-sm mt-2">{error}</p>}
-        <button type="submit" className="w-full mt-4 bg-[#5BD75B] hover:bg-[#4cc44c] text-black py-3 rounded-xl font-bold">
-          Unlock
+        <label className="mt-4 flex items-start gap-2 text-left text-[12px] leading-snug text-zinc-400">
+          <input
+            type="checkbox"
+            required
+            checked={gate.accepted}
+            onChange={(e) => gate.setAccepted(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#5BD75B]"
+          />
+          <span>
+            I have read and agree to the{" "}
+            <button
+              type="button"
+              onClick={() => setTermsOpen(true)}
+              className="underline decoration-zinc-500 underline-offset-2 hover:text-white"
+            >
+              {TERMS_TITLE}
+            </button>
+          </span>
+        </label>
+        {gate.error && <p className="text-[#EF4444] text-sm mt-2">{gate.error}</p>}
+        <button
+          type="submit"
+          disabled={!gate.accepted || gate.submitting}
+          className="w-full mt-4 bg-[#5BD75B] hover:bg-[#4cc44c] text-black py-3 rounded-xl font-bold disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {gate.submitting ? "Unlocking..." : "Unlock"}
         </button>
       </form>
+      <TermsDialog open={termsOpen} onClose={() => setTermsOpen(false)} />
     </div>
   );
 }

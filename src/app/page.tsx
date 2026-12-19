@@ -512,7 +512,8 @@ function Column({ title, color, children }: { title: string; color: string; chil
 }
 
 export default function Home() {
-  const { unlocked, password, setPassword, error: gateError, unlock, lock } = useGate();
+  const gate = useGate();
+  const { unlocked, lock } = gate;
   const [symbol, setSymbol] = useState("SPY");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -646,7 +647,7 @@ export default function Home() {
   }, [data]);
 
   if (!unlocked) {
-    return <GateScreen password={password} setPassword={setPassword} error={gateError} onSubmit={unlock} />;
+    return <GateScreen gate={gate} />;
   }
 
   const spotN = num(data?.spot);

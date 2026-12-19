@@ -1,34 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
-
-const PASSWORD = "arete2026";
+import { GateScreen, useGate } from "@/components/shared";
 
 export default function Home() {
-  const [unlocked, setUnlocked] = useState(false);
-  const [input, setInput] = useState("");
-  const [error, setError] = useState("");
+  const gate = useGate();
+  const { unlocked, lock } = gate;
   const [symbol, setSymbol] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [lookupError, setLookupError] = useState("");
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && localStorage.getItem("arete_unlocked") === "true") {
-      setUnlocked(true);
-    }
-  }, []);
-
-  function handleUnlock() {
-    if (input === PASSWORD) {
-      setUnlocked(true);
-      localStorage.setItem("arete_unlocked", "true");
-      setError("");
-    } else {
-      setError("Wrong password");
-    }
-  }
 
   async function lookup() {
     if (!symbol.trim()) return;
@@ -49,18 +31,7 @@ export default function Home() {
   }
 
   if (!unlocked) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-[#0b0f19] text-white">
-        <div className="w-full max-w-sm text-center">
-          <div className="w-12 h-12 bg-emerald-500 rounded-xl flex items-center justify-center text-black font-bold text-2xl mx-auto mb-6">A</div>
-          <h1 className="text-2xl font-bold mb-2">Arete Walls</h1>
-          <p className="text-zinc-400 text-sm mb-6">Enter the access code</p>
-          <input type="password" className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-center focus:outline-none focus:border-emerald-500" placeholder="Password" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleUnlock()} />
-          {error && <p className="text-red-400 text-sm mt-3">{error}</p>}
-          <button onClick={handleUnlock} className="mt-4 w-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3 rounded-xl">Unlock</button>
-        </div>
-      </div>
-    );
+    return <GateScreen gate={gate} />;
   }
 
   return (
@@ -75,7 +46,7 @@ export default function Home() {
           <Link href="/chain" className="text-zinc-400 hover:text-white">Chain</Link>
           <Link href="/history" className="text-zinc-400 hover:text-white">History</Link>
         </nav>
-        <button onClick={() => { localStorage.removeItem("arete_unlocked"); setUnlocked(false); }} className="text-xs text-zinc-500 hover:text-white">Lock</button>
+        <button onClick={() => { lock(); }} className="text-xs text-zinc-500 hover:text-white">Lock</button>
       </header>
 
       <main className="max-w-6xl mx-auto px-6 py-10">

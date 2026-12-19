@@ -45,7 +45,8 @@ async function fetchChain(sym: string, exp?: string): Promise<{ ok: boolean; jso
 }
 
 export default function ChainPage() {
-  const { unlocked, password, setPassword, error: gateError, unlock, lock } = useGate();
+  const gate = useGate();
+  const { unlocked, lock } = gate;
   const [symbol, setSymbol] = useState("SPY");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -129,7 +130,7 @@ export default function ChainPage() {
   };
 
   if (!unlocked) {
-    return <GateScreen password={password} setPassword={setPassword} error={gateError} onSubmit={unlock} />;
+    return <GateScreen gate={gate} />;
   }
 
   const spot: number = data?.spot ?? 0;

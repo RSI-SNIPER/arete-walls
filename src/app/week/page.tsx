@@ -74,7 +74,8 @@ function rangeLabel(range: RangeId) {
 }
 
 export default function WeekPage() {
-  const { unlocked, password, setPassword, error: gateError, unlock, lock } = useGate();
+  const gate = useGate();
+  const { unlocked, lock } = gate;
   const boot = useBoot();
   const [pick, setPick] = useState<Pick | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -180,7 +181,7 @@ export default function WeekPage() {
   };
 
   if (!unlocked) {
-    return <GateScreen password={password} setPassword={setPassword} error={gateError} onSubmit={unlock} />;
+    return <GateScreen gate={gate} />;
   }
 
   const wallsData = walls?.key === wallsKey ? walls.data : null;
